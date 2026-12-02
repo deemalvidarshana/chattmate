@@ -1515,24 +1515,12 @@ window.chattermateConfig;
       // Footer
       const footer = document.createElement('div');
       footer.className = 'chattermate-error-footer';
-      const logoSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      logoSvg.setAttribute('width', '14');
-      logoSvg.setAttribute('height', '14');
-      logoSvg.setAttribute('viewBox', '0 0 60 60');
-      logoSvg.setAttribute('fill', 'none');
-      const logoPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      logoPath.setAttribute('d', 'M18 12 H42 A6 6 0 0 1 48 18 V42 A6 6 0 0 1 42 48 H18 A6 6 0 0 1 12 42 V18 A6 6 0 0 1 18 12 Z M17 30 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 Z M26 30 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 Z M35 30 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 Z');
-      logoPath.setAttribute('fill-rule', 'evenodd');
-      logoPath.setAttribute('fill', 'currentColor');
-      logoPath.setAttribute('opacity', '0.6');
-      logoSvg.appendChild(logoPath);
       const footerText = document.createElement('a');
       footerText.href = 'https://chat.growmiq.io/';
       footerText.target = '_blank';
       footerText.rel = 'noopener noreferrer';
       footerText.className = 'chattermate-error-footer-link';
       footerText.textContent = 'Powered by Growmiq mini';
-      footer.appendChild(logoSvg);
       footer.appendChild(footerText);
 
       // Assemble card
