@@ -1527,7 +1527,7 @@ window.chattermateConfig;
       logoPath.setAttribute('opacity', '0.6');
       logoSvg.appendChild(logoPath);
       const footerText = document.createElement('a');
-      footerText.href = 'https://chattermate.chat';
+      footerText.href = 'https://chat.growmiq.io/';
       footerText.target = '_blank';
       footerText.rel = 'noopener noreferrer';
       footerText.className = 'chattermate-error-footer-link';

@@ -1872,7 +1872,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                     <circle cx="30" cy="30" r="4.3" fill="#0B0C10"/>
                     <circle cx="40.3" cy="30" r="4.3" fill="#0B0C10"/>
                 </svg>
-                <a class="cm-powered-link" href="https://chattermate.chat" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Growmiq mini</strong></a>
+                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Growmiq mini</strong></a>
             </div>
         </div>
     </div>
@@ -2036,7 +2036,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                     <circle cx="30" cy="30" r="4.3" fill="#0B0C10"/>
                     <circle cx="40.3" cy="30" r="4.3" fill="#0B0C10"/>
                 </svg>
-                <a class="cm-powered-link" href="https://chattermate.chat" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Growmiq mini</strong></a>
+                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Growmiq mini</strong></a>
             </div>
         </div>
 
@@ -2068,7 +2068,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                     <circle cx="30" cy="30" r="4.3" fill="#0B0C10"/>
                     <circle cx="40.3" cy="30" r="4.3" fill="#0B0C10"/>
                 </svg>
-                <a class="cm-powered-link" href="https://chattermate.chat" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Growmiq mini</strong></a>
+                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Growmiq mini</strong></a>
             </div>
         </div>
 
@@ -2231,7 +2231,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                     <circle cx="30" cy="30" r="4.3" fill="#0B0C10"/>
                     <circle cx="40.3" cy="30" r="4.3" fill="#0B0C10"/>
                 </svg>
-                <a class="cm-powered-link" href="https://chattermate.chat" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Growmiq mini</strong></a>
+                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Growmiq mini</strong></a>
             </div>
         </div>
 
@@ -2947,7 +2947,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                     <circle cx="30" cy="30" r="4.3" fill="#0B0C10"/>
                     <circle cx="40.3" cy="30" r="4.3" fill="#0B0C10"/>
                 </svg>
-                <a class="cm-powered-link" href="https://chattermate.chat" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Growmiq mini</strong></a>
+                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Growmiq mini</strong></a>
             </div>
         </div>
 
