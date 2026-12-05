@@ -306,6 +306,8 @@ const voiceCallStatus = ref('Ready to talk')
 const voiceTranscript = ref('')
 let voiceStream: MediaStream | null = null
 let voiceAudioContext: AudioContext | null = null
+let voicePlaybackGain: GainNode | null = null
+let voicePlaybackCompressor: DynamicsCompressorNode | null = null
 let voiceProcessor: ScriptProcessorNode | null = null
 let voiceSource: MediaStreamAudioSourceNode | null = null
 let playbackCursor = 0
@@ -495,7 +497,8 @@ const playVoiceAudio = async (buffer: ArrayBuffer) => {
     for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 32768
     const source = voiceAudioContext.createBufferSource()
     source.buffer = audio
-    source.connect(voiceAudioContext.destination)
+    source.connect(voicePlaybackGain || voiceAudioContext.destination)
+    source.onended = () => source.disconnect()
     playbackCursor = Math.max(playbackCursor, voiceAudioContext.currentTime)
     source.start(playbackCursor)
     playbackCursor += audio.duration
@@ -522,8 +525,8 @@ const startRingback = () => {
     for (let offset = 0.05; offset < 15; offset += 3) {
         for (const pulse of [offset, offset + 0.66]) {
             ringGain.gain.setValueAtTime(0.0001, now + pulse)
-            ringGain.gain.linearRampToValueAtTime(0.16, now + pulse + 0.012)
-            ringGain.gain.setValueAtTime(0.16, now + pulse + 0.40)
+            ringGain.gain.linearRampToValueAtTime(0.24, now + pulse + 0.012)
+            ringGain.gain.setValueAtTime(0.24, now + pulse + 0.40)
             ringGain.gain.linearRampToValueAtTime(0.0001, now + pulse + 0.42)
         }
     }
@@ -546,8 +549,8 @@ const playAnswerTone = () => {
         const gain = voiceAudioContext!.createGain()
         oscillator.frequency.value = frequency
         gain.gain.setValueAtTime(0.0001, now + start)
-        gain.gain.linearRampToValueAtTime(0.18, now + start + 0.01)
-        gain.gain.setValueAtTime(0.18, now + start + duration - 0.02)
+        gain.gain.linearRampToValueAtTime(0.27, now + start + 0.01)
+        gain.gain.setValueAtTime(0.27, now + start + duration - 0.02)
         gain.gain.linearRampToValueAtTime(0.0001, now + start + duration)
         oscillator.connect(gain)
         gain.connect(voiceAudioContext!.destination)
@@ -569,12 +572,16 @@ const endVoiceCall = () => {
     stopRingback()
     voiceProcessor?.disconnect()
     voiceSource?.disconnect()
+    voicePlaybackGain?.disconnect()
+    voicePlaybackCompressor?.disconnect()
     voiceStream?.getTracks().forEach((track) => track.stop())
     voiceAudioContext?.close()
     voiceProcessor = null
     voiceSource = null
     voiceStream = null
     voiceAudioContext = null
+    voicePlaybackGain = null
+    voicePlaybackCompressor = null
     playbackCursor = 0
     voiceInputReady = false
     voiceCallActive.value = false
@@ -628,9 +635,28 @@ const startVoiceCall = async () => {
         return
     }
     try {
+        // Unlock playback during the tap itself, before the microphone permission
+        // promise yields. Mobile browsers can otherwise leave audio suspended.
+        voiceAudioContext = new AudioContext({ latencyHint: 'interactive' })
+        const audioResume = voiceAudioContext.resume()
+        const unlock = voiceAudioContext.createBufferSource()
+        unlock.buffer = voiceAudioContext.createBuffer(1, 1, voiceAudioContext.sampleRate)
+        unlock.connect(voiceAudioContext.destination)
+        unlock.onended = () => unlock.disconnect()
+        unlock.start()
+        await audioResume
+        voicePlaybackGain = voiceAudioContext.createGain()
+        voicePlaybackGain.gain.value = 2.5
+        voicePlaybackCompressor = voiceAudioContext.createDynamicsCompressor()
+        voicePlaybackCompressor.threshold.value = -6
+        voicePlaybackCompressor.knee.value = 6
+        voicePlaybackCompressor.ratio.value = 12
+        voicePlaybackCompressor.attack.value = 0.003
+        voicePlaybackCompressor.release.value = 0.15
+        voicePlaybackGain.connect(voicePlaybackCompressor)
+        voicePlaybackCompressor.connect(voiceAudioContext.destination)
         voiceCallStatus.value = 'Requesting microphone…'
         voiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
-        voiceAudioContext = new AudioContext()
         await voiceAudioContext.resume()
         playbackCursor = voiceAudioContext.currentTime
         voiceInputReady = false
