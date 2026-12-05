@@ -59,7 +59,7 @@ def build_voice_greeting_prompt(agent) -> str:
         "How may I assist you today?"
     )
     return (
-        "The caller has just connected. In English, warmly say exactly the "
+        "The caller has just connected; in English, warmly say exactly the "
         f"following greeting and nothing else: {greeting!r}"
     )
 
