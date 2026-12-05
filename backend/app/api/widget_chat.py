@@ -41,6 +41,8 @@ from app.services.file_upload_service import FileUploadService
 from app.core.config import settings
 from app.services.voice_grounding import (
     KNOWLEDGE_TOOL_DECLARATION,
+    VOICE_RINGBACK_SECONDS,
+    build_voice_greeting_prompt,
     build_voice_system_prompt,
 )
 from app.core.s3 import get_s3_signed_url
@@ -117,6 +119,7 @@ async def _run_voice_call(sid: str, audio_queue: asyncio.Queue) -> None:
         voice_name = voice.get('voice_name', 'Aoede')
         knowledge = KnowledgeSearchByAgent(agent_id=str(agent.id), org_id=agent.organization_id)
         system_text = build_voice_system_prompt(agent)
+        greeting_prompt = build_voice_greeting_prompt(agent)
         db.close()
         db = None
 
@@ -130,7 +133,12 @@ async def _run_voice_call(sid: str, audio_queue: asyncio.Queue) -> None:
         }
         client = genai.Client(api_key=api_key, http_options={'api_version': 'v1beta'})
         async with client.aio.live.connect(model=model_name, config=live_config) as gemini:
+            await asyncio.sleep(VOICE_RINGBACK_SECONDS)
             await sio.emit('voice_ready', to=sid, namespace='/widget')
+            await gemini.send_client_content(
+                turns=types.Content(role='user', parts=[types.Part(text=greeting_prompt)]),
+                turn_complete=True,
+            )
 
             async def browser_to_gemini():
                 while True:
@@ -165,13 +173,19 @@ async def _run_voice_call(sid: str, audio_queue: asyncio.Queue) -> None:
                             continue
                         if content.interrupted:
                             await sio.emit('voice_interrupted', to=sid, namespace='/widget')
+                        if content.turn_complete:
+                            await sio.emit('voice_listening', to=sid, namespace='/widget')
                         if content.input_transcription and content.input_transcription.text:
                             await sio.emit('voice_transcript', {
                                 'role': 'user', 'text': content.input_transcription.text
                             }, to=sid, namespace='/widget')
-                        if content.output_transcription and content.output_transcription.text:
+                        if content.output_transcription and (
+                            content.output_transcription.text or content.output_transcription.finished
+                        ):
                             await sio.emit('voice_transcript', {
-                                'role': 'assistant', 'text': content.output_transcription.text
+                                'role': 'assistant',
+                                'text': content.output_transcription.text,
+                                'finished': bool(content.output_transcription.finished),
                             }, to=sid, namespace='/widget')
                         if content.model_turn:
                             for part in content.model_turn.parts or []:

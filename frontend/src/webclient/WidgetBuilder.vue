@@ -309,6 +309,9 @@ let voiceAudioContext: AudioContext | null = null
 let voiceProcessor: ScriptProcessorNode | null = null
 let voiceSource: MediaStreamAudioSourceNode | null = null
 let playbackCursor = 0
+let voiceInputReady = false
+let ringOscillator: OscillatorNode | null = null
+let ringGain: GainNode | null = null
 
 // Check if there's an initial auth error from widget.ts
 if (props.initialAuthError) {
@@ -498,8 +501,34 @@ const playVoiceAudio = async (buffer: ArrayBuffer) => {
     playbackCursor += audio.duration
 }
 
+const stopRingback = () => {
+    try { ringOscillator?.stop() } catch (_) { /* already stopped */ }
+    ringOscillator?.disconnect()
+    ringGain?.disconnect()
+    ringOscillator = null
+    ringGain = null
+}
+
+const startRingback = () => {
+    if (!voiceAudioContext) return
+    stopRingback()
+    ringOscillator = voiceAudioContext.createOscillator()
+    ringGain = voiceAudioContext.createGain()
+    ringOscillator.frequency.value = 425
+    ringGain.gain.setValueAtTime(0.0001, voiceAudioContext.currentTime)
+    // A quiet ringback pulse while Gemini Live establishes the call.
+    ringGain.gain.setValueAtTime(0.055, voiceAudioContext.currentTime + 0.05)
+    ringGain.gain.setValueAtTime(0.0001, voiceAudioContext.currentTime + 0.55)
+    ringGain.gain.setValueAtTime(0.055, voiceAudioContext.currentTime + 0.8)
+    ringGain.gain.setValueAtTime(0.0001, voiceAudioContext.currentTime + 1.3)
+    ringOscillator.connect(ringGain)
+    ringGain.connect(voiceAudioContext.destination)
+    ringOscillator.start()
+}
+
 const endVoiceCall = () => {
     stopVoice(voiceHandlers)
+    stopRingback()
     voiceProcessor?.disconnect()
     voiceSource?.disconnect()
     voiceStream?.getTracks().forEach((track) => track.stop())
@@ -509,15 +538,28 @@ const endVoiceCall = () => {
     voiceStream = null
     voiceAudioContext = null
     playbackCursor = 0
+    voiceInputReady = false
     voiceCallActive.value = false
     voiceCallStatus.value = 'Ready to talk'
 }
 
 const voiceHandlers = {
-    voice_ready: () => { voiceCallStatus.value = 'Listening…' },
+    voice_ready: () => {
+        stopRingback()
+        voiceCallStatus.value = 'Connected…'
+    },
+    voice_listening: () => {
+        voiceInputReady = true
+        voiceCallStatus.value = 'Listening…'
+    },
     voice_transcript: (data: any) => {
         voiceTranscript.value = data?.text || ''
-        voiceCallStatus.value = data?.role === 'assistant' ? 'Speaking…' : 'Thinking…'
+        if (data?.role === 'assistant') {
+            voiceCallStatus.value = data?.finished ? 'Listening…' : 'Speaking…'
+            if (data?.finished) voiceInputReady = true
+        } else {
+            voiceCallStatus.value = 'Thinking…'
+        }
     },
     voice_interrupted: () => {
         playbackCursor = voiceAudioContext?.currentTime || 0
@@ -552,19 +594,21 @@ const startVoiceCall = async () => {
         voiceAudioContext = new AudioContext()
         await voiceAudioContext.resume()
         playbackCursor = voiceAudioContext.currentTime
+        voiceInputReady = false
+        voiceCallActive.value = true
+        voiceCallStatus.value = 'Ringing…'
+        startRingback()
 
         startVoice(voiceHandlers)
 
         voiceSource = voiceAudioContext.createMediaStreamSource(voiceStream)
         voiceProcessor = voiceAudioContext.createScriptProcessor(4096, 1, 1)
         voiceProcessor.onaudioprocess = (event) => {
-            if (!voiceAudioContext) return
+            if (!voiceAudioContext || !voiceInputReady) return
             sendVoiceAudio(downsamplePcm16(event.inputBuffer.getChannelData(0), voiceAudioContext.sampleRate))
         }
         voiceSource.connect(voiceProcessor)
         voiceProcessor.connect(voiceAudioContext.destination)
-        voiceCallActive.value = true
-        voiceCallStatus.value = 'Listening…'
     } catch (error) {
         console.error('Unable to start voice call', error)
         endVoiceCall()

@@ -42,6 +42,8 @@ from app.core.config import settings
 from app.core.s3 import get_s3_signed_url
 from app.services.voice_grounding import (
     KNOWLEDGE_TOOL_DECLARATION,
+    VOICE_RINGBACK_SECONDS,
+    build_voice_greeting_prompt,
     build_voice_system_prompt,
 )
 
@@ -553,6 +555,7 @@ async def widget_voice_call(websocket: WebSocket, widget_id: str):
         agent_id = str(agent.id)
         org_id = agent.organization_id
         system_text = build_voice_system_prompt(agent)
+        greeting_prompt = build_voice_greeting_prompt(agent)
 
     try:
         from google import genai
@@ -575,7 +578,12 @@ async def widget_voice_call(websocket: WebSocket, widget_id: str):
     client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
     try:
         async with client.aio.live.connect(model=model_name, config=live_config) as session:
+            await asyncio.sleep(VOICE_RINGBACK_SECONDS)
             await websocket.send_json({"type": "ready"})
+            await session.send_client_content(
+                turns=types.Content(role="user", parts=[types.Part(text=greeting_prompt)]),
+                turn_complete=True,
+            )
 
             async def browser_to_gemini():
                 while True:
@@ -614,10 +622,19 @@ async def widget_voice_call(websocket: WebSocket, widget_id: str):
                             continue
                         if content.interrupted:
                             await websocket.send_json({"type": "interrupted"})
+                        if content.turn_complete:
+                            await websocket.send_json({"type": "listening"})
                         if content.input_transcription and content.input_transcription.text:
                             await websocket.send_json({"type": "transcript", "role": "user", "text": content.input_transcription.text})
-                        if content.output_transcription and content.output_transcription.text:
-                            await websocket.send_json({"type": "transcript", "role": "assistant", "text": content.output_transcription.text})
+                        if content.output_transcription and (
+                            content.output_transcription.text or content.output_transcription.finished
+                        ):
+                            await websocket.send_json({
+                                "type": "transcript",
+                                "role": "assistant",
+                                "text": content.output_transcription.text,
+                                "finished": bool(content.output_transcription.finished),
+                            })
                         if content.model_turn:
                             for part in content.model_turn.parts or []:
                                 if part.inline_data and part.inline_data.data:

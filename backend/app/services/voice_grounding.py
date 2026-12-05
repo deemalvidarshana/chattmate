@@ -32,9 +32,36 @@ KNOWLEDGE_TOOL_DECLARATION = {
     },
 }
 
+# A short, intentional ringback makes the transition feel like an answered
+# call rather than an audio stream that starts by accident.
+VOICE_RINGBACK_SECONDS = 1.0
+
 
 def _enum_value(value):
     return getattr(value, "value", value)
+
+
+def build_voice_greeting_prompt(agent) -> str:
+    """Return the private turn that makes Live answer an incoming call.
+
+    The wording is derived from the current tenant and agent rather than a
+    Growmiq-specific string, while the model still applies the configured tone.
+    """
+    organization = getattr(agent, "organization", None)
+    org_name = getattr(organization, "name", None) or "our company"
+    agent_name = (
+        getattr(agent, "display_name", None)
+        or getattr(agent, "name", None)
+        or f"{org_name} assistant"
+    )
+    greeting = (
+        f"Hello! You've reached {org_name}. I'm {agent_name}, the AI assistant. "
+        "How may I assist you today?"
+    )
+    return (
+        "The caller has just connected. In English, warmly say exactly the "
+        f"following greeting and nothing else: {greeting!r}"
+    )
 
 
 def build_voice_system_prompt(agent) -> str:

@@ -3,6 +3,8 @@ from uuid import uuid4
 
 from app.services.voice_grounding import (
     KNOWLEDGE_TOOL_DECLARATION,
+    VOICE_RINGBACK_SECONDS,
+    build_voice_greeting_prompt,
     build_voice_system_prompt,
 )
 
@@ -50,3 +52,13 @@ def test_voice_prompt_defaults_to_business_identity_without_org_relation():
 
     assert "Support Agent" in prompt
     assert "this business" in prompt
+
+
+def test_voice_greeting_uses_current_company_and_agent_identity():
+    greeting = build_voice_greeting_prompt(_agent())
+
+    assert "You've reached Checkfunnel" in greeting
+    assert "I'm Checkfunnel Assistant, the AI assistant" in greeting
+    assert "How may I assist you today?" in greeting
+    assert "in English" in greeting
+    assert VOICE_RINGBACK_SECONDS == 1.0
