@@ -3,9 +3,11 @@ from uuid import uuid4
 
 from app.services.voice_grounding import (
     KNOWLEDGE_TOOL_DECLARATION,
-    VOICE_RINGBACK_SECONDS,
+    VOICE_RINGBACK_MAX_SECONDS,
+    VOICE_RINGBACK_MIN_SECONDS,
     build_voice_greeting_prompt,
     build_voice_system_prompt,
+    voice_ringback_seconds,
 )
 
 
@@ -57,8 +59,15 @@ def test_voice_prompt_defaults_to_business_identity_without_org_relation():
 def test_voice_greeting_uses_current_company_and_agent_identity():
     greeting = build_voice_greeting_prompt(_agent())
 
-    assert "You've reached Checkfunnel" in greeting
-    assert "I'm Checkfunnel Assistant, the AI assistant" in greeting
-    assert "How may I assist you today?" in greeting
-    assert "in English" in greeting
-    assert VOICE_RINGBACK_SECONDS == 1.0
+    assert "Checkfunnel" in greeting
+    assert "Checkfunnel Assistant" in greeting
+    assert "AI assistant" in greeting
+    assert "In English" in greeting
+    assert "Do not read brackets, placeholders" in greeting
+
+
+def test_voice_answer_delay_is_short_and_varied():
+    delays = [voice_ringback_seconds() for _ in range(20)]
+
+    assert all(VOICE_RINGBACK_MIN_SECONDS <= delay <= VOICE_RINGBACK_MAX_SECONDS for delay in delays)
+    assert len(set(delays)) > 1

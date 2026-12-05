@@ -5,6 +5,8 @@ identity, tenant guardrail and knowledge-tool contract explicit here so both
 voice transports behave the same way.
 """
 
+import secrets
+
 from app.agents.guardrail_policy import (
     GuardrailContext,
     apply_guardrail_policy,
@@ -32,9 +34,17 @@ KNOWLEDGE_TOOL_DECLARATION = {
     },
 }
 
-# A short, intentional ringback makes the transition feel like an answered
-# call rather than an audio stream that starts by accident.
-VOICE_RINGBACK_SECONDS = 1.0
+# Keep a short, slightly varied answer delay so a web voice call feels like a
+# real call being picked up, rather than an audio stream starting instantly.
+VOICE_RINGBACK_MIN_SECONDS = 1.8
+VOICE_RINGBACK_MAX_SECONDS = 3.2
+
+
+def voice_ringback_seconds() -> float:
+    return secrets.SystemRandom().uniform(
+        VOICE_RINGBACK_MIN_SECONDS,
+        VOICE_RINGBACK_MAX_SECONDS,
+    )
 
 
 def _enum_value(value):
@@ -54,13 +64,19 @@ def build_voice_greeting_prompt(agent) -> str:
         or getattr(agent, "name", None)
         or f"{org_name} assistant"
     )
-    greeting = (
-        f"Hello! You've reached {org_name}. I'm {agent_name}, the AI assistant. "
-        "How may I assist you today?"
-    )
+    greeting = secrets.choice((
+        f"Hello, thanks for calling {org_name}. I'm {agent_name}, your AI assistant. "
+        "How can I help you today?",
+        f"Hi, you've reached {org_name}. This is {agent_name}, your AI assistant. "
+        "How may I help?",
+        f"Hello and welcome to {org_name}. I'm {agent_name}, your AI assistant. "
+        "What can I help you with today?",
+    ))
     return (
-        "The caller has just connected; in English, warmly say exactly the "
-        f"following greeting and nothing else: {greeting!r}"
+        "The caller has just connected. In English, speak the greeting below "
+        "naturally, warmly, and only once. Do not read brackets, placeholders, "
+        "instructions, or labels aloud. Say only this greeting: "
+        f"{greeting!r}"
     )
 
 

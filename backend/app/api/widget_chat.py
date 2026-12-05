@@ -41,9 +41,9 @@ from app.services.file_upload_service import FileUploadService
 from app.core.config import settings
 from app.services.voice_grounding import (
     KNOWLEDGE_TOOL_DECLARATION,
-    VOICE_RINGBACK_SECONDS,
     build_voice_greeting_prompt,
     build_voice_system_prompt,
+    voice_ringback_seconds,
 )
 from app.core.s3 import get_s3_signed_url
 
@@ -133,7 +133,7 @@ async def _run_voice_call(sid: str, audio_queue: asyncio.Queue) -> None:
         }
         client = genai.Client(api_key=api_key, http_options={'api_version': 'v1beta'})
         async with client.aio.live.connect(model=model_name, config=live_config) as gemini:
-            await asyncio.sleep(VOICE_RINGBACK_SECONDS)
+            await asyncio.sleep(voice_ringback_seconds())
             await sio.emit('voice_ready', to=sid, namespace='/widget')
             await gemini.send_client_content(
                 turns=types.Content(role='user', parts=[types.Part(text=greeting_prompt)]),

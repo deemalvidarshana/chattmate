@@ -1585,6 +1585,10 @@ window.chattermateConfig;
 
             iframe = document.createElement('iframe')
             iframe.className = 'chattermate-iframe'
+            // Explicitly delegate microphone access to the embedded widget.
+            // Without this, browsers can reject getUserMedia inside srcdoc and
+            // the call button appears to do nothing on customer websites.
+            iframe.setAttribute('allow', 'microphone')
             iframe.srcdoc = html;
             iframe.addEventListener('load', function () {
               iframeReady = true

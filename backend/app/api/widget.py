@@ -42,9 +42,9 @@ from app.core.config import settings
 from app.core.s3 import get_s3_signed_url
 from app.services.voice_grounding import (
     KNOWLEDGE_TOOL_DECLARATION,
-    VOICE_RINGBACK_SECONDS,
     build_voice_greeting_prompt,
     build_voice_system_prompt,
+    voice_ringback_seconds,
 )
 
 router = APIRouter()
@@ -578,7 +578,7 @@ async def widget_voice_call(websocket: WebSocket, widget_id: str):
     client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
     try:
         async with client.aio.live.connect(model=model_name, config=live_config) as session:
-            await asyncio.sleep(VOICE_RINGBACK_SECONDS)
+            await asyncio.sleep(voice_ringback_seconds())
             await websocket.send_json({"type": "ready"})
             await session.send_client_content(
                 turns=types.Content(role="user", parts=[types.Part(text=greeting_prompt)]),

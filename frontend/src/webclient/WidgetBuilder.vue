@@ -515,12 +515,14 @@ const startRingback = () => {
     ringOscillator = voiceAudioContext.createOscillator()
     ringGain = voiceAudioContext.createGain()
     ringOscillator.frequency.value = 425
-    ringGain.gain.setValueAtTime(0.0001, voiceAudioContext.currentTime)
-    // A quiet ringback pulse while Gemini Live establishes the call.
-    ringGain.gain.setValueAtTime(0.055, voiceAudioContext.currentTime + 0.05)
-    ringGain.gain.setValueAtTime(0.0001, voiceAudioContext.currentTime + 0.55)
-    ringGain.gain.setValueAtTime(0.055, voiceAudioContext.currentTime + 0.8)
-    ringGain.gain.setValueAtTime(0.0001, voiceAudioContext.currentTime + 1.3)
+    const now = voiceAudioContext.currentTime
+    ringGain.gain.setValueAtTime(0.0001, now)
+    // Repeat a clear but comfortable ringback pulse until the server answers.
+    // The server uses a short varied delay, so callers hear one to three rings.
+    for (let offset = 0.05; offset < 12; offset += 1.1) {
+        ringGain.gain.setValueAtTime(0.07, now + offset)
+        ringGain.gain.setValueAtTime(0.0001, now + offset + 0.48)
+    }
     ringOscillator.connect(ringGain)
     ringGain.connect(voiceAudioContext.destination)
     ringOscillator.start()
