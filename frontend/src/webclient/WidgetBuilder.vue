@@ -307,7 +307,6 @@ const voiceTranscript = ref('')
 let voiceStream: MediaStream | null = null
 let voiceAudioContext: AudioContext | null = null
 let voicePlaybackGain: GainNode | null = null
-let voicePlaybackCompressor: DynamicsCompressorNode | null = null
 let voiceProcessor: ScriptProcessorNode | null = null
 let voiceSource: MediaStreamAudioSourceNode | null = null
 let playbackCursor = 0
@@ -496,7 +495,13 @@ const playVoiceAudio = async (buffer: ArrayBuffer) => {
     const pcm = new Int16Array(buffer)
     const audio = voiceAudioContext.createBuffer(1, pcm.length, 24000)
     const channel = audio.getChannelData(0)
-    for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 32768
+    // Tiny edge ramps avoid clicks at PCM packet boundaries without changing
+    // the speech rate or pitch. Leave the interior samples untouched.
+    const ramp = Math.min(24, Math.floor(pcm.length / 2))
+    for (let i = 0; i < pcm.length; i++) {
+        const edge = ramp ? Math.min(1, i / ramp, (pcm.length - 1 - i) / ramp) : 1
+        channel[i] = (pcm[i] / 32768) * edge
+    }
     const source = voiceAudioContext.createBufferSource()
     source.buffer = audio
     source.connect(voicePlaybackGain || voiceAudioContext.destination)
@@ -505,8 +510,12 @@ const playVoiceAudio = async (buffer: ArrayBuffer) => {
         voicePlaybackSources.delete(source)
         source.disconnect()
     }
-    // A small scheduling cushion prevents gaps when network chunks arrive late.
-    playbackCursor = Math.max(playbackCursor, voiceAudioContext.currentTime + 0.03)
+    // Buffer only on startup/underrun. Applying now + a cushion to EVERY
+    // packet inserted silence between otherwise contiguous chunks, causing
+    // crackle/stutter. Keep a larger jitter cushion for mobile connections.
+    if (playbackCursor <= voiceAudioContext.currentTime) {
+        playbackCursor = voiceAudioContext.currentTime + 0.12
+    }
     source.start(playbackCursor)
     playbackCursor += audio.duration
 }
@@ -595,7 +604,6 @@ const endVoiceCall = () => {
     voiceProcessor?.disconnect()
     voiceSource?.disconnect()
     voicePlaybackGain?.disconnect()
-    voicePlaybackCompressor?.disconnect()
     voiceStream?.getTracks().forEach((track) => track.stop())
     voiceAudioContext?.close()
     voiceProcessor = null
@@ -603,7 +611,6 @@ const endVoiceCall = () => {
     voiceStream = null
     voiceAudioContext = null
     voicePlaybackGain = null
-    voicePlaybackCompressor = null
     playbackCursor = 0
     voiceInputReady = false
     voiceCallActive.value = false
@@ -675,15 +682,9 @@ const startVoiceCall = async () => {
         await audioResume
         if (generation !== voiceCallGeneration) return
         voicePlaybackGain = voiceAudioContext.createGain()
-        voicePlaybackGain.gain.value = 1.15
-        voicePlaybackCompressor = voiceAudioContext.createDynamicsCompressor()
-        voicePlaybackCompressor.threshold.value = -3
-        voicePlaybackCompressor.knee.value = 6
-        voicePlaybackCompressor.ratio.value = 4
-        voicePlaybackCompressor.attack.value = 0.003
-        voicePlaybackCompressor.release.value = 0.15
-        voicePlaybackGain.connect(voicePlaybackCompressor)
-        voicePlaybackCompressor.connect(voiceAudioContext.destination)
+        // Keep headroom instead of boosting/compressing every PCM packet.
+        voicePlaybackGain.gain.value = 0.95
+        voicePlaybackGain.connect(voiceAudioContext.destination)
         voiceCallStatus.value = 'Requesting microphone…'
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
         if (generation !== voiceCallGeneration) {
