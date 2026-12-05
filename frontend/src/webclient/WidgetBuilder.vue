@@ -20,6 +20,7 @@ import { ref, onMounted, computed, onUnmounted, watch, nextTick } from 'vue'
 import {
     isValidEmail} from '../types/widget'
 import { renderMarkdown } from './markdown'
+import voiceProcessorSource from './voice-audio-processor.js?raw'
 import AskAiPanel from './AskAiPanel.vue'
 import { resolveOrbStyle } from '../utils/orb'
 import { isEndChatMessage } from '../utils/endChat'
@@ -308,6 +309,7 @@ let voiceStream: MediaStream | null = null
 let voiceAudioContext: AudioContext | null = null
 let voicePlaybackGain: GainNode | null = null
 let voiceProcessor: ScriptProcessorNode | null = null
+let voiceWorklet: AudioWorkletNode | null = null
 let voiceSource: MediaStreamAudioSourceNode | null = null
 let playbackCursor = 0
 const voicePlaybackSources = new Set<AudioBufferSourceNode>()
@@ -492,16 +494,17 @@ const downsamplePcm16 = (input: Float32Array, sourceRate: number, targetRate = 1
 
 const playVoiceAudio = async (buffer: ArrayBuffer) => {
     if (!voiceAudioContext || !voiceCallActive.value) return
+    if (voiceWorklet) {
+        const view = new DataView(buffer)
+        const samples = new Float32Array(Math.floor(buffer.byteLength / 2))
+        for (let i = 0; i < samples.length; i++) samples[i] = view.getInt16(i * 2, true) / 32768
+        voiceWorklet.port.postMessage({ type: 'audio', samples }, [samples.buffer])
+        return
+    }
     const pcm = new Int16Array(buffer)
     const audio = voiceAudioContext.createBuffer(1, pcm.length, 24000)
     const channel = audio.getChannelData(0)
-    // Tiny edge ramps avoid clicks at PCM packet boundaries without changing
-    // the speech rate or pitch. Leave the interior samples untouched.
-    const ramp = Math.min(24, Math.floor(pcm.length / 2))
-    for (let i = 0; i < pcm.length; i++) {
-        const edge = ramp ? Math.min(1, i / ramp, (pcm.length - 1 - i) / ramp) : 1
-        channel[i] = (pcm[i] / 32768) * edge
-    }
+    for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 32768
     const source = voiceAudioContext.createBufferSource()
     source.buffer = audio
     source.connect(voicePlaybackGain || voiceAudioContext.destination)
@@ -521,6 +524,7 @@ const playVoiceAudio = async (buffer: ArrayBuffer) => {
 }
 
 const clearVoicePlayback = () => {
+    voiceWorklet?.port.postMessage({ type: 'clear' })
     // Resetting the cursor alone leaves already scheduled audio playing, which
     // overlaps the next response after a caller interrupts the assistant.
     voicePlaybackSources.forEach((source) => {
@@ -592,6 +596,7 @@ const playAnswerTone = () => {
     playTone(660, 0.16, 0.26)
     // Keep the generated greeting behind the short answer sound.
     playbackCursor = Math.max(playbackCursor, now + 0.44)
+    voiceWorklet?.port.postMessage({ type: 'hold', seconds: 0.44 })
 }
 
 const endVoiceCall = () => {
@@ -600,6 +605,12 @@ const endVoiceCall = () => {
     stopVoice(voiceHandlers)
     stopRingback()
     clearVoicePlayback()
+    if (voiceWorklet) {
+        voiceWorklet.port.onmessage = null
+        voiceWorklet.disconnect()
+        voiceWorklet.port.close()
+        voiceWorklet = null
+    }
     if (voiceProcessor) voiceProcessor.onaudioprocess = null
     voiceProcessor?.disconnect()
     voiceSource?.disconnect()
@@ -623,9 +634,11 @@ const voiceHandlers = {
         stopRingback()
         playAnswerTone()
         voiceInputReady = true
+        voiceWorklet?.port.postMessage({ type: 'capture', enabled: true })
         voiceCallStatus.value = 'Listening…'
     },
     voice_listening: () => {
+        voiceWorklet?.port.postMessage({ type: 'flush' })
         voiceInputReady = true
         voiceCallStatus.value = 'Listening…'
     },
@@ -685,6 +698,29 @@ const startVoiceCall = async () => {
         // Keep headroom instead of boosting/compressing every PCM packet.
         voicePlaybackGain.gain.value = 0.95
         voicePlaybackGain.connect(voiceAudioContext.destination)
+        if (voiceAudioContext.audioWorklet) {
+            const context = voiceAudioContext
+            const moduleUrl = URL.createObjectURL(new Blob([voiceProcessorSource], { type: 'text/javascript' }))
+            try {
+                await context.audioWorklet.addModule(moduleUrl)
+                if (generation !== voiceCallGeneration) return
+                voiceWorklet = new AudioWorkletNode(context, 'growmiq-voice-audio', {
+                    numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+                })
+                voiceWorklet.connect(voicePlaybackGain)
+                voiceWorklet.port.onmessage = ({ data }) => {
+                    if (generation !== voiceCallGeneration || !voiceInputReady) return
+                    if (data.type === 'microphone') {
+                        sendVoiceAudio(downsamplePcm16(data.samples, context.sampleRate))
+                    }
+                }
+            } catch (error) {
+                if (generation !== voiceCallGeneration) return
+                console.warn('Audio worklet unavailable; using compatibility audio', error)
+            } finally {
+                URL.revokeObjectURL(moduleUrl)
+            }
+        }
         voiceCallStatus.value = 'Requesting microphone…'
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
         if (generation !== voiceCallGeneration) {
@@ -701,13 +737,17 @@ const startVoiceCall = async () => {
         startRingback()
 
         voiceSource = voiceAudioContext.createMediaStreamSource(voiceStream)
-        voiceProcessor = voiceAudioContext.createScriptProcessor(4096, 1, 1)
-        voiceProcessor.onaudioprocess = (event) => {
-            if (!voiceAudioContext || !voiceInputReady) return
-            sendVoiceAudio(downsamplePcm16(event.inputBuffer.getChannelData(0), voiceAudioContext.sampleRate))
+        if (voiceWorklet) {
+            voiceSource.connect(voiceWorklet)
+        } else {
+            voiceProcessor = voiceAudioContext.createScriptProcessor(4096, 1, 1)
+            voiceProcessor.onaudioprocess = (event) => {
+                if (!voiceAudioContext || !voiceInputReady) return
+                sendVoiceAudio(downsamplePcm16(event.inputBuffer.getChannelData(0), voiceAudioContext.sampleRate))
+            }
+            voiceSource.connect(voiceProcessor)
+            voiceProcessor.connect(voiceAudioContext.destination)
         }
-        voiceSource.connect(voiceProcessor)
-        voiceProcessor.connect(voiceAudioContext.destination)
         startVoice(voiceHandlers)
     } catch (error) {
         if (generation !== voiceCallGeneration) return
