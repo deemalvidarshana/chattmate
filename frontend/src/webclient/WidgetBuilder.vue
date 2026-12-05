@@ -310,7 +310,7 @@ let voiceProcessor: ScriptProcessorNode | null = null
 let voiceSource: MediaStreamAudioSourceNode | null = null
 let playbackCursor = 0
 let voiceInputReady = false
-let ringOscillator: OscillatorNode | null = null
+let ringOscillators: OscillatorNode[] = []
 let ringGain: GainNode | null = null
 
 // Check if there's an initial auth error from widget.ts
@@ -502,30 +502,66 @@ const playVoiceAudio = async (buffer: ArrayBuffer) => {
 }
 
 const stopRingback = () => {
-    try { ringOscillator?.stop() } catch (_) { /* already stopped */ }
-    ringOscillator?.disconnect()
+    ringOscillators.forEach((oscillator) => {
+        try { oscillator.stop() } catch (_) { /* already stopped */ }
+        oscillator.disconnect()
+    })
     ringGain?.disconnect()
-    ringOscillator = null
+    ringOscillators = []
     ringGain = null
 }
 
 const startRingback = () => {
     if (!voiceAudioContext) return
     stopRingback()
-    ringOscillator = voiceAudioContext.createOscillator()
     ringGain = voiceAudioContext.createGain()
-    ringOscillator.frequency.value = 425
     const now = voiceAudioContext.currentTime
     ringGain.gain.setValueAtTime(0.0001, now)
-    // Repeat a clear but comfortable ringback pulse until the server answers.
-    // The server uses a short varied delay, so callers hear one to three rings.
-    for (let offset = 0.05; offset < 12; offset += 1.1) {
-        ringGain.gain.setValueAtTime(0.07, now + offset)
-        ringGain.gain.setValueAtTime(0.0001, now + offset + 0.48)
+    // Classic double ring: two blended telephone tones, repeated until the
+    // server's varied answer delay completes and voice_ready is received.
+    for (let offset = 0.05; offset < 15; offset += 3) {
+        for (const pulse of [offset, offset + 0.66]) {
+            ringGain.gain.setValueAtTime(0.0001, now + pulse)
+            ringGain.gain.linearRampToValueAtTime(0.16, now + pulse + 0.012)
+            ringGain.gain.setValueAtTime(0.16, now + pulse + 0.40)
+            ringGain.gain.linearRampToValueAtTime(0.0001, now + pulse + 0.42)
+        }
     }
-    ringOscillator.connect(ringGain)
+
+    ringOscillators = [440, 480].map((frequency) => {
+        const oscillator = voiceAudioContext!.createOscillator()
+        oscillator.frequency.value = frequency
+        oscillator.connect(ringGain!)
+        oscillator.start()
+        return oscillator
+    })
     ringGain.connect(voiceAudioContext.destination)
-    ringOscillator.start()
+}
+
+const playAnswerTone = () => {
+    if (!voiceAudioContext) return
+    const now = voiceAudioContext.currentTime
+    const playTone = (frequency: number, start: number, duration: number) => {
+        const oscillator = voiceAudioContext!.createOscillator()
+        const gain = voiceAudioContext!.createGain()
+        oscillator.frequency.value = frequency
+        gain.gain.setValueAtTime(0.0001, now + start)
+        gain.gain.linearRampToValueAtTime(0.18, now + start + 0.01)
+        gain.gain.setValueAtTime(0.18, now + start + duration - 0.02)
+        gain.gain.linearRampToValueAtTime(0.0001, now + start + duration)
+        oscillator.connect(gain)
+        gain.connect(voiceAudioContext!.destination)
+        oscillator.start(now + start)
+        oscillator.stop(now + start + duration + 0.01)
+        oscillator.addEventListener('ended', () => {
+            oscillator.disconnect()
+            gain.disconnect()
+        }, { once: true })
+    }
+    playTone(880, 0, 0.15)
+    playTone(660, 0.16, 0.26)
+    // Keep the generated greeting behind the short answer sound.
+    playbackCursor = Math.max(playbackCursor, now + 0.44)
 }
 
 const endVoiceCall = () => {
@@ -548,6 +584,7 @@ const endVoiceCall = () => {
 const voiceHandlers = {
     voice_ready: () => {
         stopRingback()
+        playAnswerTone()
         voiceCallStatus.value = 'Connected…'
     },
     voice_listening: () => {
