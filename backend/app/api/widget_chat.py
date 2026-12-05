@@ -206,7 +206,9 @@ async def _run_voice_call(sid: str, audio_queue: asyncio.Queue) -> None:
         current = _voice_calls.get(sid)
         if current and current.get('task') is asyncio.current_task():
             _voice_calls.pop(sid, None)
-        await sio.emit('voice_ended', to=sid, namespace='/widget')
+            # A cancelled previous call must not terminate a newer call that
+            # already owns this socket. Explicit voice_end cleans up in the UI.
+            await sio.emit('voice_ended', to=sid, namespace='/widget')
 
 
 @sio.on('voice_start', namespace='/widget')

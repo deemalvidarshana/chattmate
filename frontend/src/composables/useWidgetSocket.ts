@@ -615,7 +615,10 @@ export function useWidgetSocket() {
     // socket also avoids sending the conversation token twice.
     const startVoice = (handlers: Record<string, (...args: any[]) => void>) => {
         if (!socket?.connected) throw new Error('Chat connection is not ready')
-        Object.entries(handlers).forEach(([event, handler]) => socket?.on(event, handler))
+        Object.entries(handlers).forEach(([event, handler]) => {
+            socket?.off(event, handler)
+            socket?.on(event, handler)
+        })
         socket.emit('voice_start')
     }
 

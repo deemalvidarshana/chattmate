@@ -311,6 +311,8 @@ let voicePlaybackCompressor: DynamicsCompressorNode | null = null
 let voiceProcessor: ScriptProcessorNode | null = null
 let voiceSource: MediaStreamAudioSourceNode | null = null
 let playbackCursor = 0
+const voicePlaybackSources = new Set<AudioBufferSourceNode>()
+let voiceCallGeneration = 0
 let voiceInputReady = false
 let ringOscillators: OscillatorNode[] = []
 let ringGain: GainNode | null = null
@@ -490,7 +492,7 @@ const downsamplePcm16 = (input: Float32Array, sourceRate: number, targetRate = 1
 }
 
 const playVoiceAudio = async (buffer: ArrayBuffer) => {
-    if (!voiceAudioContext) return
+    if (!voiceAudioContext || !voiceCallActive.value) return
     const pcm = new Int16Array(buffer)
     const audio = voiceAudioContext.createBuffer(1, pcm.length, 24000)
     const channel = audio.getChannelData(0)
@@ -498,10 +500,26 @@ const playVoiceAudio = async (buffer: ArrayBuffer) => {
     const source = voiceAudioContext.createBufferSource()
     source.buffer = audio
     source.connect(voicePlaybackGain || voiceAudioContext.destination)
-    source.onended = () => source.disconnect()
-    playbackCursor = Math.max(playbackCursor, voiceAudioContext.currentTime)
+    voicePlaybackSources.add(source)
+    source.onended = () => {
+        voicePlaybackSources.delete(source)
+        source.disconnect()
+    }
+    // A small scheduling cushion prevents gaps when network chunks arrive late.
+    playbackCursor = Math.max(playbackCursor, voiceAudioContext.currentTime + 0.03)
     source.start(playbackCursor)
     playbackCursor += audio.duration
+}
+
+const clearVoicePlayback = () => {
+    // Resetting the cursor alone leaves already scheduled audio playing, which
+    // overlaps the next response after a caller interrupts the assistant.
+    voicePlaybackSources.forEach((source) => {
+        try { source.stop() } catch (_) { /* already stopped */ }
+        source.disconnect()
+    })
+    voicePlaybackSources.clear()
+    playbackCursor = voiceAudioContext?.currentTime || 0
 }
 
 const stopRingback = () => {
@@ -525,8 +543,8 @@ const startRingback = () => {
     for (let offset = 0.05; offset < 15; offset += 3) {
         for (const pulse of [offset, offset + 0.66]) {
             ringGain.gain.setValueAtTime(0.0001, now + pulse)
-            ringGain.gain.linearRampToValueAtTime(0.24, now + pulse + 0.012)
-            ringGain.gain.setValueAtTime(0.24, now + pulse + 0.40)
+            ringGain.gain.linearRampToValueAtTime(0.18, now + pulse + 0.012)
+            ringGain.gain.setValueAtTime(0.18, now + pulse + 0.40)
             ringGain.gain.linearRampToValueAtTime(0.0001, now + pulse + 0.42)
         }
     }
@@ -549,8 +567,8 @@ const playAnswerTone = () => {
         const gain = voiceAudioContext!.createGain()
         oscillator.frequency.value = frequency
         gain.gain.setValueAtTime(0.0001, now + start)
-        gain.gain.linearRampToValueAtTime(0.27, now + start + 0.01)
-        gain.gain.setValueAtTime(0.27, now + start + duration - 0.02)
+        gain.gain.linearRampToValueAtTime(0.18, now + start + 0.01)
+        gain.gain.setValueAtTime(0.18, now + start + duration - 0.02)
         gain.gain.linearRampToValueAtTime(0.0001, now + start + duration)
         oscillator.connect(gain)
         gain.connect(voiceAudioContext!.destination)
@@ -568,8 +586,12 @@ const playAnswerTone = () => {
 }
 
 const endVoiceCall = () => {
+    voiceCallGeneration++
+    voiceInputReady = false
     stopVoice(voiceHandlers)
     stopRingback()
+    clearVoicePlayback()
+    if (voiceProcessor) voiceProcessor.onaudioprocess = null
     voiceProcessor?.disconnect()
     voiceSource?.disconnect()
     voicePlaybackGain?.disconnect()
@@ -590,9 +612,11 @@ const endVoiceCall = () => {
 
 const voiceHandlers = {
     voice_ready: () => {
+        if (!voiceCallActive.value || voiceInputReady) return
         stopRingback()
         playAnswerTone()
-        voiceCallStatus.value = 'Connected…'
+        voiceInputReady = true
+        voiceCallStatus.value = 'Listening…'
     },
     voice_listening: () => {
         voiceInputReady = true
@@ -608,7 +632,7 @@ const voiceHandlers = {
         }
     },
     voice_interrupted: () => {
-        playbackCursor = voiceAudioContext?.currentTime || 0
+        clearVoicePlayback()
         voiceCallStatus.value = 'Listening…'
     },
     voice_audio: async (data: ArrayBuffer | Uint8Array) => {
@@ -634,6 +658,10 @@ const startVoiceCall = async () => {
         voiceCallStatus.value = 'Open the chat first, then try again.'
         return
     }
+    // Claim the call before awaiting microphone permission. A second tap must
+    // cancel this attempt rather than create a second audio graph/session.
+    voiceCallActive.value = true
+    const generation = ++voiceCallGeneration
     try {
         // Unlock playback during the tap itself, before the microphone permission
         // promise yields. Mobile browsers can otherwise leave audio suspended.
@@ -645,26 +673,31 @@ const startVoiceCall = async () => {
         unlock.onended = () => unlock.disconnect()
         unlock.start()
         await audioResume
+        if (generation !== voiceCallGeneration) return
         voicePlaybackGain = voiceAudioContext.createGain()
-        voicePlaybackGain.gain.value = 2.5
+        voicePlaybackGain.gain.value = 1.15
         voicePlaybackCompressor = voiceAudioContext.createDynamicsCompressor()
-        voicePlaybackCompressor.threshold.value = -6
+        voicePlaybackCompressor.threshold.value = -3
         voicePlaybackCompressor.knee.value = 6
-        voicePlaybackCompressor.ratio.value = 12
+        voicePlaybackCompressor.ratio.value = 4
         voicePlaybackCompressor.attack.value = 0.003
         voicePlaybackCompressor.release.value = 0.15
         voicePlaybackGain.connect(voicePlaybackCompressor)
         voicePlaybackCompressor.connect(voiceAudioContext.destination)
         voiceCallStatus.value = 'Requesting microphone…'
-        voiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+        if (generation !== voiceCallGeneration) {
+            stream.getTracks().forEach((track) => track.stop())
+            return
+        }
+        voiceStream = stream
         await voiceAudioContext.resume()
+        if (generation !== voiceCallGeneration) return
         playbackCursor = voiceAudioContext.currentTime
         voiceInputReady = false
         voiceCallActive.value = true
         voiceCallStatus.value = 'Ringing…'
         startRingback()
-
-        startVoice(voiceHandlers)
 
         voiceSource = voiceAudioContext.createMediaStreamSource(voiceStream)
         voiceProcessor = voiceAudioContext.createScriptProcessor(4096, 1, 1)
@@ -674,7 +707,9 @@ const startVoiceCall = async () => {
         }
         voiceSource.connect(voiceProcessor)
         voiceProcessor.connect(voiceAudioContext.destination)
+        startVoice(voiceHandlers)
     } catch (error) {
+        if (generation !== voiceCallGeneration) return
         console.error('Unable to start voice call', error)
         endVoiceCall()
         voiceCallStatus.value = 'Microphone or voice connection unavailable.'
