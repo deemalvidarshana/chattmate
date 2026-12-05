@@ -39,6 +39,10 @@ from app.services.socket_rate_limit import socket_rate_limit
 from app.services.workflow_chat import WorkflowChatService
 from app.services.file_upload_service import FileUploadService
 from app.core.config import settings
+from app.services.voice_grounding import (
+    KNOWLEDGE_TOOL_DECLARATION,
+    build_voice_system_prompt,
+)
 from app.core.s3 import get_s3_signed_url
 
 from app.models.session_to_agent import SessionStatus
@@ -111,32 +115,18 @@ async def _run_voice_call(sid: str, audio_queue: asyncio.Queue) -> None:
         api_key = decrypt_api_key(encrypted_key)
         model_name = voice.get('model_name', 'gemini-3.8-live')
         voice_name = voice.get('voice_name', 'Aoede')
-        instructions = '\n'.join(agent.instructions or [])
         knowledge = KnowledgeSearchByAgent(agent_id=str(agent.id), org_id=agent.organization_id)
+        system_text = build_voice_system_prompt(agent)
         db.close()
         db = None
 
-        system_text = (
-            f"{instructions}\n\n"
-            "You are speaking with a customer in a live voice call. Keep answers natural and concise. "
-            "For questions about this business, products, services, policies, or support, call "
-            "search_knowledge_base before answering. Do not invent business facts."
-        )
         live_config = {
             'response_modalities': ['AUDIO'],
             'speech_config': {'voice_config': {'prebuilt_voice_config': {'voice_name': voice_name}}},
             'system_instruction': {'parts': [{'text': system_text}]},
             'input_audio_transcription': {},
             'output_audio_transcription': {},
-            'tools': [{'function_declarations': [{
-                'name': 'search_knowledge_base',
-                'description': 'Search the connected knowledge base for accurate business information.',
-                'parameters': {
-                    'type': 'OBJECT',
-                    'properties': {'query': {'type': 'STRING'}},
-                    'required': ['query'],
-                },
-            }]}],
+            'tools': [{'function_declarations': [KNOWLEDGE_TOOL_DECLARATION]}],
         }
         client = genai.Client(api_key=api_key, http_options={'api_version': 'v1beta'})
         async with client.aio.live.connect(model=model_name, config=live_config) as gemini:
@@ -160,6 +150,11 @@ async def _run_voice_call(sid: str, audio_queue: asyncio.Queue) -> None:
                             for call in response.tool_call.function_calls:
                                 query = (call.args or {}).get('query', '')
                                 result = await asyncio.to_thread(knowledge.search_knowledge_base, query)
+                                logger.info(
+                                    'Voice knowledge lookup completed agent=%s found=%s',
+                                    agent_id,
+                                    not result.startswith(('No knowledge', 'No relevant', 'Error searching')),
+                                )
                                 replies.append(types.FunctionResponse(
                                     name=call.name, id=call.id, response={'result': result}
                                 ))

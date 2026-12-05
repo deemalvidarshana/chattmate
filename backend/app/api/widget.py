@@ -40,6 +40,10 @@ from app.repositories.session_to_agent import SessionToAgentRepository
 from app.models.session_to_agent import SessionStatus
 from app.core.config import settings
 from app.core.s3 import get_s3_signed_url
+from app.services.voice_grounding import (
+    KNOWLEDGE_TOOL_DECLARATION,
+    build_voice_system_prompt,
+)
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -548,7 +552,7 @@ async def widget_voice_call(websocket: WebSocket, widget_id: str):
         voice_name = voice.get("voice_name", "Aoede")
         agent_id = str(agent.id)
         org_id = agent.organization_id
-        instructions = "\n".join(agent.instructions or [])
+        system_text = build_voice_system_prompt(agent)
 
     try:
         from google import genai
@@ -559,27 +563,13 @@ async def widget_voice_call(websocket: WebSocket, widget_id: str):
         return
 
     knowledge = KnowledgeSearchByAgent(agent_id=agent_id, org_id=org_id)
-    system_text = (
-        f"{instructions}\n\n"
-        "You are speaking with a customer in a live voice call. Keep answers natural and concise. "
-        "For any question about this business, its products, services, policies, or support, call "
-        "search_knowledge_base before answering. Do not invent business facts."
-    )
     live_config = {
         "response_modalities": ["AUDIO"],
         "speech_config": {"voice_config": {"prebuilt_voice_config": {"voice_name": voice_name}}},
         "system_instruction": {"parts": [{"text": system_text}]},
         "input_audio_transcription": {},
         "output_audio_transcription": {},
-        "tools": [{"function_declarations": [{
-            "name": "search_knowledge_base",
-            "description": "Search the agent's connected knowledge base for accurate business information.",
-            "parameters": {
-                "type": "OBJECT",
-                "properties": {"query": {"type": "STRING", "description": "The customer's question"}},
-                "required": ["query"],
-            },
-        }]}],
+        "tools": [{"function_declarations": [KNOWLEDGE_TOOL_DECLARATION]}],
     }
 
     client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
@@ -607,6 +597,11 @@ async def widget_voice_call(websocket: WebSocket, widget_id: str):
                             for call in response.tool_call.function_calls:
                                 query = (call.args or {}).get("query", "")
                                 result = await asyncio.to_thread(knowledge.search_knowledge_base, query)
+                                logger.info(
+                                    "Voice knowledge lookup completed agent=%s found=%s",
+                                    agent_id,
+                                    not result.startswith(("No knowledge", "No relevant", "Error searching")),
+                                )
                                 tool_responses.append(types.FunctionResponse(
                                     name=call.name,
                                     id=call.id,
