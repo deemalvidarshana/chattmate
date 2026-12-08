@@ -10624,7 +10624,7 @@ const gm = {
       ht(), J = W.createGain();
       const c = W.currentTime;
       J.gain.setValueAtTime(1e-4, c);
-      for (let p = 0.05; p < 15; p += 3)
+      for (let p = 0.05; p < 30; p += 3)
         for (const u of [p, p + 0.66])
           J.gain.setValueAtTime(1e-4, c + u), J.gain.linearRampToValueAtTime(0.18, c + u + 0.012), J.gain.setValueAtTime(0.18, c + u + 0.4), J.gain.linearRampToValueAtTime(1e-4, c + u + 0.42);
       ee = [440, 480].map((p) => {
@@ -11196,7 +11196,7 @@ const gm = {
         title: "Close",
         onClick: yt
       }, "×"),
-      p[20] || (p[20] = Dr('<div class="widget-unavailable-card" data-v-22cabbcb><div class="widget-unavailable-icon-wrapper" data-v-22cabbcb><svg class="widget-unavailable-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" data-v-22cabbcb><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" data-v-22cabbcb></path><path d="M9 12l2 2 4-4" data-v-22cabbcb></path></svg></div><h2 class="widget-unavailable-title" data-v-22cabbcb>Chat Unavailable</h2><p class="widget-unavailable-message" data-v-22cabbcb> This chat widget is not currently configured. Please contact the website administrator to enable chat support. </p><div class="widget-unavailable-footer" data-v-22cabbcb><a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener" data-v-22cabbcb><span class="cm-powered-prefix" data-v-22cabbcb>Powered by </span><strong class="cm-brand" data-v-22cabbcb>Scalemiq mini</strong></a></div></div>', 1))
+      p[20] || (p[20] = Dr('<div class="widget-unavailable-card" data-v-25547196><div class="widget-unavailable-icon-wrapper" data-v-25547196><svg class="widget-unavailable-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" data-v-25547196><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" data-v-25547196></path><path d="M9 12l2 2 4-4" data-v-25547196></path></svg></div><h2 class="widget-unavailable-title" data-v-25547196>Chat Unavailable</h2><p class="widget-unavailable-message" data-v-25547196> This chat widget is not currently configured. Please contact the website administrator to enable chat support. </p><div class="widget-unavailable-footer" data-v-25547196><a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener" data-v-25547196><span class="cm-powered-prefix" data-v-25547196>Powered by </span><strong class="cm-brand" data-v-25547196>Scalemiq mini</strong></a></div></div>', 1))
     ])) : P.value ? (k(), T("div", mm, [
       y("button", {
         type: "button",
@@ -11206,7 +11206,7 @@ const gm = {
         onClick: yt
       }, "×"),
       y("div", _m, [
-        p[21] || (p[21] = Dr('<div class="auth-error-header" data-v-22cabbcb><svg class="auth-error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-v-22cabbcb><circle cx="12" cy="12" r="10" data-v-22cabbcb></circle><line x1="12" y1="8" x2="12" y2="12" data-v-22cabbcb></line><line x1="12" y1="16" x2="12.01" y2="16" data-v-22cabbcb></line></svg><h2 data-v-22cabbcb>Authentication Error</h2></div>', 1)),
+        p[21] || (p[21] = Dr('<div class="auth-error-header" data-v-25547196><svg class="auth-error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-v-25547196><circle cx="12" cy="12" r="10" data-v-25547196></circle><line x1="12" y1="8" x2="12" y2="12" data-v-25547196></line><line x1="12" y1="16" x2="12.01" y2="16" data-v-25547196></line></svg><h2 data-v-25547196>Authentication Error</h2></div>', 1)),
         y("p", ym, te($.value), 1),
         y("button", {
           class: "auth-error-refresh-btn",
@@ -11219,7 +11219,7 @@ const gm = {
       style: ke({ ...E(_s), ...zu.value, ...Fu.value })
     }, [
       O.value ? (k(), T("div", vm, p[22] || (p[22] = [
-        Dr('<div class="loading-spinner" data-v-22cabbcb><div class="dot" data-v-22cabbcb></div><div class="dot" data-v-22cabbcb></div><div class="dot" data-v-22cabbcb></div></div><div class="loading-text" data-v-22cabbcb>Initializing chat...</div>', 2)
+        Dr('<div class="loading-spinner" data-v-25547196><div class="dot" data-v-25547196></div><div class="dot" data-v-25547196></div><div class="dot" data-v-25547196></div></div><div class="loading-text" data-v-25547196>Initializing chat...</div>', 2)
       ]))) : se("", !0),
       !O.value && E(F) !== "connected" ? (k(), T("div", {
         key: 1,
@@ -12361,7 +12361,7 @@ const gm = {
       ])) : se("", !0)
     ], 6)) : (k(), T("div", wv));
   }
-}), Av = /* @__PURE__ */ Xc(xv, [["__scopeId", "data-v-22cabbcb"]]);
+}), Av = /* @__PURE__ */ Xc(xv, [["__scopeId", "data-v-25547196"]]);
 window.process || (window.process = { env: { NODE_ENV: "production" } });
 const Kt = window.__INITIAL_DATA__, fu = new URL(window.location.href), hu = fu.searchParams.get("preview") === "true", du = (e) => {
   const t = fu.searchParams.get(e);

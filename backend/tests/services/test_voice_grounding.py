@@ -66,7 +66,9 @@ def test_voice_greeting_uses_current_company_and_agent_identity():
     assert "Do not read brackets, placeholders" in greeting
 
 
-def test_voice_answer_delay_is_short_and_varied():
+def test_voice_answer_delay_is_varied_within_requested_range():
+    assert VOICE_RINGBACK_MIN_SECONDS == 4.2
+    assert VOICE_RINGBACK_MAX_SECONDS == 12.0
     delays = [voice_ringback_seconds() for _ in range(20)]
 
     assert all(VOICE_RINGBACK_MIN_SECONDS <= delay <= VOICE_RINGBACK_MAX_SECONDS for delay in delays)

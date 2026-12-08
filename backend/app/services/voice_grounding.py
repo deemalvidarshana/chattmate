@@ -34,10 +34,10 @@ KNOWLEDGE_TOOL_DECLARATION = {
     },
 }
 
-# Keep a short, slightly varied answer delay so a web voice call feels like a
+# Keep a varied answer delay so a web voice call feels like a
 # real call being picked up, rather than an audio stream starting instantly.
-VOICE_RINGBACK_MIN_SECONDS = 1.8
-VOICE_RINGBACK_MAX_SECONDS = 3.2
+VOICE_RINGBACK_MIN_SECONDS = 4.2
+VOICE_RINGBACK_MAX_SECONDS = 12.0
 
 
 def voice_ringback_seconds() -> float:

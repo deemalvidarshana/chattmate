@@ -553,7 +553,7 @@ const startRingback = () => {
     ringGain.gain.setValueAtTime(0.0001, now)
     // Classic double ring: two blended telephone tones, repeated until the
     // server's varied answer delay completes and voice_ready is received.
-    for (let offset = 0.05; offset < 15; offset += 3) {
+    for (let offset = 0.05; offset < 30; offset += 3) {
         for (const pulse of [offset, offset + 0.66]) {
             ringGain.gain.setValueAtTime(0.0001, now + pulse)
             ringGain.gain.linearRampToValueAtTime(0.18, now + pulse + 0.012)
