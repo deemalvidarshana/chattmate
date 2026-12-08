@@ -1520,7 +1520,7 @@ window.chattermateConfig;
       footerText.target = '_blank';
       footerText.rel = 'noopener noreferrer';
       footerText.className = 'chattermate-error-footer-link';
-      footerText.textContent = 'Powered by Growmiq mini';
+      footerText.textContent = 'Powered by Scalemiq mini';
       footer.appendChild(footerText);
 
       // Assemble card

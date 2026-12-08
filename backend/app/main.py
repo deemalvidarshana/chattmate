@@ -374,7 +374,7 @@ async def root():
     return {
         "name": settings.PROJECT_NAME,
         "version": settings.VERSION,
-        "description": "Welcome to Growmiq mini API"
+        "description": "Welcome to Scalemiq mini API"
     }
 
 @app.api_route("/health", methods=["GET"], operation_id="get_health_check")

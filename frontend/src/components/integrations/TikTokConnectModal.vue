@@ -69,7 +69,7 @@ watch(mode, () => { consent.value = false; privacy.value = '' })
 async function connect() {
   error.value = ''
   popup = window.open('about:blank', 'growmiq-tiktok-connect', 'popup,width=650,height=760')
-  if (!popup) { error.value = 'Allow popups for Growmiq, then try Connect again.'; return }
+  if (!popup) { error.value = 'Allow popups for Scalemiq, then try Connect again.'; return }
   signingIn.value = true
   try {
     const result = await tiktokService.authorize()
@@ -199,7 +199,7 @@ onBeforeUnmount(() => {
     <template v-else>
       <label v-if="accounts.length > 1">TikTok account<select v-model="selectedId" :disabled="busy"><option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.display_name }}</option></select></label>
       <div class="tt-account"><div><strong>{{ creator?.creator_nickname || account.display_name }}</strong><span v-if="creator?.creator_username">@{{ creator.creator_username }}</span><span class="tt-connected">Connected</span></div><button class="tt-secondary" :disabled="busy" @click="disconnectConfirm = !disconnectConfirm">Disconnect</button></div>
-      <div v-if="disconnectConfirm" class="tt-note"><p>Disconnect this TikTok account from Growmiq? Videos already sent to TikTok will stay there.</p><button class="tt-secondary" :disabled="busy" @click="disconnect">Confirm disconnect</button> <button class="tt-secondary" @click="disconnectConfirm = false">Cancel</button></div>
+      <div v-if="disconnectConfirm" class="tt-note"><p>Disconnect this TikTok account from Scalemiq? Videos already sent to TikTok will stay there.</p><button class="tt-secondary" :disabled="busy" @click="disconnect">Confirm disconnect</button> <button class="tt-secondary" @click="disconnectConfirm = false">Cancel</button></div>
       <template v-if="creator && (creator.can_publish || creator.can_upload)">
         <label>Share as<select v-model="mode" :disabled="busy"><option v-if="creator.can_publish" value="direct">Post to TikTok</option><option v-if="creator.can_upload" value="draft">Send to TikTok inbox</option></select></label>
         <label>Video<input type="file" accept="video/mp4,video/quicktime,video/webm" :disabled="busy" @change="chooseVideo" /><small>MP4, MOV or WebM · up to 20 MB<span v-if="creator.max_video_post_duration_sec"> · up to {{ creator.max_video_post_duration_sec }} seconds</span></small></label>

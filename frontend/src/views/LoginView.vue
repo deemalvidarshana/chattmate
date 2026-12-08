@@ -294,7 +294,7 @@ const handleVerifyAndResetPassword = async () => {
                     <div class="dot"></div>
                     <div class="dot"></div>
                 </div>
-                <span class="logo-word">Growmiq mini</span>
+                <span class="logo-word">Scalemiq mini</span>
             </div>
 
             <h1 class="auth-title">Welcome back</h1>

@@ -6619,7 +6619,7 @@ registerProcessor('growmiq-voice-audio', VoiceAudioProcessor)
           href: "https://chat.growmiq.io/",
           target: "_blank",
           rel: "noopener noreferrer"
-        }, "Powered by Growmiq mini", -1))
+        }, "Powered by Scalemiq mini", -1))
       ])
     ]));
   }
@@ -6628,7 +6628,7 @@ registerProcessor('growmiq-voice-audio', VoiceAudioProcessor)
   for (const [s, i] of t)
     n[s] = i;
   return n;
-}, Wp = /* @__PURE__ */ Xc(Hp, [["__scopeId", "data-v-213b5b9d"]]), Ws = [
+}, Wp = /* @__PURE__ */ Xc(Hp, [["__scopeId", "data-v-334104ec"]]), Ws = [
   { stops: "#9D8CFF, #5FE3D6, #C9F24E", glow: "rgba(157,140,255,0.45)" },
   // aurora (default)
   { stops: "#FF8A73, #9D8CFF, #5FE3D6", glow: "rgba(255,138,115,0.40)" },
@@ -11196,7 +11196,7 @@ const gm = {
         title: "Close",
         onClick: yt
       }, "×"),
-      p[20] || (p[20] = Dr('<div class="widget-unavailable-card" data-v-04673e89><div class="widget-unavailable-icon-wrapper" data-v-04673e89><svg class="widget-unavailable-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" data-v-04673e89><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" data-v-04673e89></path><path d="M9 12l2 2 4-4" data-v-04673e89></path></svg></div><h2 class="widget-unavailable-title" data-v-04673e89>Chat Unavailable</h2><p class="widget-unavailable-message" data-v-04673e89> This chat widget is not currently configured. Please contact the website administrator to enable chat support. </p><div class="widget-unavailable-footer" data-v-04673e89><a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener" data-v-04673e89><span class="cm-powered-prefix" data-v-04673e89>Powered by </span><strong class="cm-brand" data-v-04673e89>Growmiq mini</strong></a></div></div>', 1))
+      p[20] || (p[20] = Dr('<div class="widget-unavailable-card" data-v-22cabbcb><div class="widget-unavailable-icon-wrapper" data-v-22cabbcb><svg class="widget-unavailable-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" data-v-22cabbcb><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" data-v-22cabbcb></path><path d="M9 12l2 2 4-4" data-v-22cabbcb></path></svg></div><h2 class="widget-unavailable-title" data-v-22cabbcb>Chat Unavailable</h2><p class="widget-unavailable-message" data-v-22cabbcb> This chat widget is not currently configured. Please contact the website administrator to enable chat support. </p><div class="widget-unavailable-footer" data-v-22cabbcb><a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener" data-v-22cabbcb><span class="cm-powered-prefix" data-v-22cabbcb>Powered by </span><strong class="cm-brand" data-v-22cabbcb>Scalemiq mini</strong></a></div></div>', 1))
     ])) : P.value ? (k(), T("div", mm, [
       y("button", {
         type: "button",
@@ -11206,7 +11206,7 @@ const gm = {
         onClick: yt
       }, "×"),
       y("div", _m, [
-        p[21] || (p[21] = Dr('<div class="auth-error-header" data-v-04673e89><svg class="auth-error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-v-04673e89><circle cx="12" cy="12" r="10" data-v-04673e89></circle><line x1="12" y1="8" x2="12" y2="12" data-v-04673e89></line><line x1="12" y1="16" x2="12.01" y2="16" data-v-04673e89></line></svg><h2 data-v-04673e89>Authentication Error</h2></div>', 1)),
+        p[21] || (p[21] = Dr('<div class="auth-error-header" data-v-22cabbcb><svg class="auth-error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-v-22cabbcb><circle cx="12" cy="12" r="10" data-v-22cabbcb></circle><line x1="12" y1="8" x2="12" y2="12" data-v-22cabbcb></line><line x1="12" y1="16" x2="12.01" y2="16" data-v-22cabbcb></line></svg><h2 data-v-22cabbcb>Authentication Error</h2></div>', 1)),
         y("p", ym, te($.value), 1),
         y("button", {
           class: "auth-error-refresh-btn",
@@ -11219,7 +11219,7 @@ const gm = {
       style: ke({ ...E(_s), ...zu.value, ...Fu.value })
     }, [
       O.value ? (k(), T("div", vm, p[22] || (p[22] = [
-        Dr('<div class="loading-spinner" data-v-04673e89><div class="dot" data-v-04673e89></div><div class="dot" data-v-04673e89></div><div class="dot" data-v-04673e89></div></div><div class="loading-text" data-v-04673e89>Initializing chat...</div>', 2)
+        Dr('<div class="loading-spinner" data-v-22cabbcb><div class="dot" data-v-22cabbcb></div><div class="dot" data-v-22cabbcb></div><div class="dot" data-v-22cabbcb></div></div><div class="loading-text" data-v-22cabbcb>Initializing chat...</div>', 2)
       ]))) : se("", !0),
       !O.value && E(F) !== "connected" ? (k(), T("div", {
         key: 1,
@@ -11359,7 +11359,7 @@ const gm = {
             rel: "noopener"
           }, [
             y("span", { class: "cm-powered-prefix" }, "Powered by "),
-            y("strong", { class: "cm-brand" }, "Growmiq mini")
+            y("strong", { class: "cm-brand" }, "Scalemiq mini")
           ], -1)
         ]), 4)
       ], 6)) : se("", !0),
@@ -11391,7 +11391,7 @@ const gm = {
             rel: "noopener"
           }, [
             y("span", { class: "cm-powered-prefix" }, "Powered by "),
-            y("strong", { class: "cm-brand" }, "Growmiq mini")
+            y("strong", { class: "cm-brand" }, "Scalemiq mini")
           ], -1)
         ]), 4)
       ], 4)) : qn.value && Rt.value ? (k(), T("div", {
@@ -11528,7 +11528,7 @@ const gm = {
             rel: "noopener"
           }, [
             y("span", { class: "cm-powered-prefix" }, "Powered by "),
-            y("strong", { class: "cm-brand" }, "Growmiq mini")
+            y("strong", { class: "cm-brand" }, "Scalemiq mini")
           ], -1)
         ]), 4)
       ], 4)) : !ga.value && He.value && !Cr.value ? (k(), T("div", {
@@ -12298,7 +12298,7 @@ const gm = {
             rel: "noopener"
           }, [
             y("span", { class: "cm-powered-prefix" }, "Powered by "),
-            y("strong", { class: "cm-brand" }, "Growmiq mini")
+            y("strong", { class: "cm-brand" }, "Scalemiq mini")
           ], -1)
         ]), 4)
       ], 6)) : se("", !0),
@@ -12361,7 +12361,7 @@ const gm = {
       ])) : se("", !0)
     ], 6)) : (k(), T("div", wv));
   }
-}), Av = /* @__PURE__ */ Xc(xv, [["__scopeId", "data-v-04673e89"]]);
+}), Av = /* @__PURE__ */ Xc(xv, [["__scopeId", "data-v-22cabbcb"]]);
 window.process || (window.process = { env: { NODE_ENV: "production" } });
 const Kt = window.__INITIAL_DATA__, fu = new URL(window.location.href), hu = fu.searchParams.get("preview") === "true", du = (e) => {
   const t = fu.searchParams.get(e);

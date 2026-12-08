@@ -55,7 +55,7 @@ def build_voice_greeting_prompt(agent) -> str:
     """Return the private turn that makes Live answer an incoming call.
 
     The wording is derived from the current tenant and agent rather than a
-    Growmiq-specific string, while the model still applies the configured tone.
+    Scalemiq-specific string, while the model still applies the configured tone.
     """
     organization = getattr(agent, "organization", None)
     org_name = getattr(organization, "name", None) or "our company"

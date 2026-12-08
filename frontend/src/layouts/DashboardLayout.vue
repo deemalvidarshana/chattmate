@@ -361,7 +361,7 @@ const openNotificationsFromSheet = () => {
                  real space at the bottom clips the last message / message input out of view. -->
             <footer v-if="!props.hideHeader" class="footer">
                 <div class="footer-content">
-                    <p>&copy; 2024 Growmiq mini. All rights reserved.</p>
+                    <p>&copy; 2024 Scalemiq mini. All rights reserved.</p>
                     <nav class="footer-links">
                         <a href="/privacy.html">Privacy Policy</a>
                         <a href="/terms.html">Terms of Service</a>
