@@ -19,12 +19,23 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import datetime
 from app.models.schemas.chat import ChatOverviewResponse, ChatDetailResponse
-from app.core.auth import get_current_user, require_permissions, get_unified_chat_auth
+from app.core.auth import get_current_user, require_permissions, get_unified_chat_auth, require_any_permission
 from app.services.shopify_session import require_shopify_or_jwt_auth
 from app.models.user import User
 from app.database import get_db
 from app.repositories.chat import ChatRepository
 from app.core.logger import get_logger
+from app.models.session_to_agent import SessionToAgent
+from app.models.chat_history import ChatHistory
+from app.models.file_attachment import FileAttachment
+from app.models.channels.channel_conversation import ChannelConversation
+from app.models.rating import Rating
+from app.models.ticket import TicketSession
+from app.models.lead_capture import LeadCaptureResponse
+from app.models.guardrail_event import GuardrailEvent
+from app.services.file_storage import delete_upload
+from app.core.s3 import url_for_s3_key
+from app.core.config import settings
 from uuid import UUID
 
 from fastapi import status
@@ -32,6 +43,61 @@ from fastapi import status
 
 router = APIRouter()
 logger = get_logger(__name__)
+
+
+@router.delete("/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_chat(
+    session_id: UUID,
+    current_user: User = Depends(require_any_permission("manage_all_chats")),
+    db: Session = Depends(get_db),
+):
+    """Permanently remove one conversation, scoped to the caller's organization."""
+    session = db.query(SessionToAgent).filter(
+        SessionToAgent.session_id == session_id,
+        SessionToAgent.organization_id == current_user.organization_id,
+    ).first()
+    if session is None:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+
+    message_ids = db.query(ChatHistory.id).filter(ChatHistory.session_id == session_id)
+    stored_files = [url for (url,) in db.query(FileAttachment.file_url).filter(
+        FileAttachment.chat_history_id.in_(message_ids)
+    ).all()]
+
+    # Preserve independently managed leads and tickets; remove only their links
+    # to this conversation. Explicit child deletes also work in test databases
+    # without FK cascades and avoid ORM attempts to null NOT NULL foreign keys.
+    db.query(LeadCaptureResponse).filter(LeadCaptureResponse.session_id == session_id).update(
+        {LeadCaptureResponse.session_id: None}, synchronize_session=False
+    )
+    db.query(FileAttachment).filter(FileAttachment.chat_history_id.in_(message_ids)).delete(
+        synchronize_session=False
+    )
+    db.query(ChatHistory).filter(ChatHistory.session_id == session_id).delete(
+        synchronize_session=False
+    )
+    db.query(ChannelConversation).filter(ChannelConversation.session_id == session_id).delete(
+        synchronize_session=False
+    )
+    db.query(Rating).filter(Rating.session_id == session_id).delete(synchronize_session=False)
+    db.query(TicketSession).filter(TicketSession.session_id == session_id).delete(
+        synchronize_session=False
+    )
+    db.query(GuardrailEvent).filter(GuardrailEvent.session_id == session_id).delete(
+        synchronize_session=False
+    )
+    db.delete(session)
+    db.commit()
+
+    # Remove owned uploads only after the DB transaction succeeds, and never
+    # remove a file still referenced by another attachment.
+    local_prefixes = (f"{settings.API_V1_STR}/uploads/", "/uploads/")
+    s3_prefix = url_for_s3_key("") if settings.S3_FILE_STORAGE else ""
+    for url in set(stored_files):
+        if not (url.startswith(local_prefixes) or (s3_prefix and url.startswith(s3_prefix))):
+            continue
+        if db.query(FileAttachment.id).filter(FileAttachment.file_url == url).first() is None:
+            await delete_upload(url)
 
 
 

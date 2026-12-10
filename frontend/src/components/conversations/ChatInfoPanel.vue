@@ -22,7 +22,7 @@ import { userService } from '@/services/user'
 import { socketService } from '@/services/socket'
 import { toast } from 'vue-sonner'
 import LinkedTicketCard from '@/components/tickets/LinkedTicketCard.vue'
-import { hasPermission, permissionChecks } from '@/utils/permissions'
+import { hasAnyPermission, hasPermission, permissionChecks } from '@/utils/permissions'
 import { canRequestRating, endChatMessage as endChatMessageFor } from '@/utils/endChat'
 import { getInitials } from '@/utils/text'
 import type { Teammate } from '@/services/users'
@@ -41,18 +41,21 @@ interface Emits {
   (e: 'refresh'): void
   (e: 'chatUpdated', chatInfo: ChatDetail): void
   (e: 'chatClosed', sessionId: string): void
+  (e: 'chatDeleted', sessionId: string): void
 }
 
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
 const showEndChatConfirm = ref(false)
+const showDeleteChatConfirm = ref(false)
 const actionLoading = ref(false)
 const reassigning = ref(false)
 const showReassign = ref(false)
 const selectedUserId = ref('')
 // Reassigning is a manage-chat action; the parent supplies the teammate list.
 const canReassign = permissionChecks.canTakeOverChats()
+const canDeleteChat = hasAnyPermission(['manage_all_chats'])
 
 // Chat action functions
 const currentUserId = userService.getUserId()
@@ -212,6 +215,24 @@ const confirmEndChat = async () => {
 
 const cancelEndChat = () => {
   showEndChatConfirm.value = false
+}
+
+const confirmDeleteChat = async () => {
+  if (!props.chatInfo) return
+  const sessionId = props.chatInfo.session_id
+  try {
+    actionLoading.value = true
+    await chatService.deleteChat(sessionId)
+    showDeleteChatConfirm.value = false
+    emit('chatDeleted', sessionId)
+    toast.success('Chat deleted permanently')
+  } catch (err: any) {
+    toast.error('Could not delete chat', {
+      description: err.response?.data?.detail || 'Please try again'
+    })
+  } finally {
+    actionLoading.value = false
+  }
 }
 
 // Helper function to get user name by ID
@@ -407,12 +428,34 @@ const confirmReassign = async () => {
           >
             {{ actionLoading ? 'Returning to AI...' : 'Release to AI' }}
           </button>
-          
+
+          <button
+            v-if="canDeleteChat"
+            class="action-btn end-chat-btn"
+            :disabled="actionLoading"
+            @click="showDeleteChatConfirm = true"
+          >
+            Delete Chat
+          </button>
 
         </div>
       </div>
     </div>
     
+    <!-- Delete Chat Confirmation Modal -->
+    <div v-if="showDeleteChatConfirm" class="end-chat-modal">
+      <div class="end-chat-modal-content" role="alertdialog" aria-modal="true" aria-labelledby="delete-chat-title">
+        <h3 id="delete-chat-title">Delete Chat</h3>
+        <p>This permanently deletes this conversation, its messages and attached files. This cannot be undone.</p>
+        <div class="end-chat-modal-actions">
+          <button class="cancel-btn" :disabled="actionLoading" @click="showDeleteChatConfirm = false">Cancel</button>
+          <button class="confirm-btn" :disabled="actionLoading" @click="confirmDeleteChat">
+            {{ actionLoading ? 'Deleting...' : 'Delete Chat' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- End Chat Confirmation Modal -->
     <div v-if="showEndChatConfirm" class="end-chat-modal">
       <div class="end-chat-modal-content">

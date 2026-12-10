@@ -49,6 +49,10 @@ export const chatService = {
     return response.data
   },
 
+  async deleteChat(sessionId: string): Promise<void> {
+    await api.delete(`/chats/${sessionId}`)
+  },
+
   async takeoverChat(sessionId: string): Promise<void> {
     const response = await api.post(`/sessions/${sessionId}/takeover`)
     return response.data

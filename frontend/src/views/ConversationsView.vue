@@ -346,6 +346,13 @@ const handleChatClosed = (_sessionId?: string) => {
   }
 }
 
+const handleChatDeleted = (sessionId: string) => {
+  handleChatClosed(sessionId)
+  conversations.value = conversations.value.filter(c => c.session_id !== sessionId)
+  if (totalCount.value !== null) totalCount.value = Math.max(0, totalCount.value - 1)
+  loadConversations(1)
+}
+
 
 </script>
 
@@ -435,6 +442,7 @@ const handleChatClosed = (_sessionId?: string) => {
         @refresh="loadConversations(1)"
         @chatUpdated="handleChatUpdated"
         @chatClosed="handleChatClosed"
+        @chatDeleted="handleChatDeleted"
       />
     </div>
     </div>
@@ -581,4 +589,4 @@ const handleChatClosed = (_sessionId?: string) => {
     font-size: 20px;
   }
 }
-</style> 
+</style>
