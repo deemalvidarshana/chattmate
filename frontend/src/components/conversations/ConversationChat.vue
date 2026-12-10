@@ -378,7 +378,7 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
                         />
                         <div class="attachment-image-info">
                           <a 
-                            :href="downloadUrl(attachment.file_url)" 
+                            :href="downloadUrl(attachment.file_url)"
                             class="attachment-link"
                           >
                             <font-awesome-icon icon="fa-solid fa-download" />
@@ -1471,4 +1471,4 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
     padding: 12px 14px calc(12px + var(--safe-bottom) + var(--kb-offset, 0px));
   }
 }
-</style> 
+</style>
