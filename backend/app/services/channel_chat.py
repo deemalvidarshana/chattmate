@@ -176,6 +176,7 @@ async def process_channel_message(account_id, inbound: InboundMessage) -> None:
             media=agent_media, media_message_stored=media_message_stored,
         )
         if response is None:
+            await _notify_inbox_changed(session_record)
             # The agent hard-failed. Still send a reply so a typing indicator /
             # placeholder (Slack, LINE) resolves instead of dangling.
             await _deliver(db, session_record, {
@@ -201,6 +202,8 @@ async def process_channel_message(account_id, inbound: InboundMessage) -> None:
         })
         if not delivery.ok:
             _record_delivery_failure(db, session_id, delivery)
+
+        await _notify_inbox_changed(session_record)
 
         await _send_channel_prompts(db, adapter, account, conversation, response)
     except Exception as e:
@@ -473,6 +476,18 @@ async def _relay_to_human(session_record, inbound: InboundMessage,
     if session_record.user_id is not None:
         await sio.emit('chat_reply', payload, room=f"user_{session_record.user_id}", namespace='/agent')
     await sio.emit('chat_reply', payload, room=session_id, namespace='/agent')
+    await _notify_inbox_changed(session_record)
+
+
+async def _notify_inbox_changed(session_record) -> None:
+    """Ask authorized inbox viewers to refetch; never put message text on the org bus."""
+    try:
+        await sio.emit(
+            'inbox_changed', {'session_id': str(session_record.session_id)},
+            room=f"org_inbox_{session_record.organization_id}", namespace='/agent',
+        )
+    except Exception as exc:
+        logger.warning(f"Could not publish inbox update: {exc}")
 
 
 async def _within_message_limit(db: Session, org_id: str, ai_config) -> bool:

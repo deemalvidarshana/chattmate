@@ -133,7 +133,14 @@ async def test_request_contact_triggers_phone_prompt(db, account, conversation, 
     inbound = InboundMessage(external_account_id="", external_conversation_id="555",
                              external_user_id="555", external_message_id="m4", text="help")
     with patch.object(channel_chat.ChatAgent, "create_async", AsyncMock(return_value=fake)), \
-         patch.object(channel_chat, "deliver_to_customer", AsyncMock()):
+         patch.object(channel_chat, "deliver_to_customer", AsyncMock()), \
+         patch.object(channel_chat.sio, "emit", AsyncMock()) as socket_emit:
         await process_channel_message(account.id, inbound)
 
     fake_adapter.request_phone.assert_awaited()
+    assert any(
+        call.args[0] == "inbox_changed"
+        and call.kwargs["room"] == f"org_inbox_{account.organization_id}"
+        and call.args[1]["session_id"] == str(conversation.session_id)
+        for call in socket_emit.await_args_list
+    )

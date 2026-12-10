@@ -120,10 +120,10 @@ const conversationsListRef = ref<InstanceType<typeof ConversationsList> | null>(
 const loadedCount = computed(() => conversations.value?.length || 0)
 const totalItems = computed(() => totalCount.value || loadedCount.value)
 
-const loadConversations = async (page = 1, loadMore = false) => {
+const loadConversations = async (page = 1, loadMore = false, silent = false) => {
   error.value = ''
   
-  if (page === 1 || !loadMore) {
+  if (!silent && (page === 1 || !loadMore)) {
     loading.value = true
   }
   
@@ -423,6 +423,7 @@ const handleChatDeleted = (sessionId: string) => {
         :initial-session-id="initialSessionId"
         :mobile-pane="mobileChatOpen ? 'chat' : 'list'"
         @refresh="loadConversations(1)"
+        @inbox-changed="loadConversations(1, false, true)"
         @update-filter="updateFilter"
         @load-more="loadMoreConversations"
         @chat-updated="handleChatUpdated"

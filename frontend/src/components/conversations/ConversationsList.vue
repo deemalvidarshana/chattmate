@@ -36,6 +36,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'refresh'): void
+  (e: 'inboxChanged'): void
   (e: 'chatUpdated', data: ChatDetail): void
   (e: 'chatSelected', data: ChatDetail): void
   (e: 'clearUnread', sessionId: string): void
@@ -768,4 +769,4 @@ onBeforeUnmount(() => {
     flex: 1;
   }
 }
-</style> 
+</style>

@@ -20,6 +20,7 @@ import { formatDistanceToNow } from 'date-fns'
 import { chatService } from '@/services/chat'
 import { socketService } from '@/services/socket'
 import { userService } from '@/services/user'
+import { hasAnyPermission } from '@/utils/permissions'
 
 export function useConversationsList(props: {
   conversations: Conversation[]
@@ -29,6 +30,7 @@ export function useConversationsList(props: {
   loadingMore?: boolean
 }, emit: {
   (e: 'refresh'): void
+  (e: 'inboxChanged'): void
   (e: 'chatUpdated', data: ChatDetail): void
   (e: 'clearUnread', sessionId: string): void
   (e: 'updateFilter', status: 'open' | 'closed'): void
@@ -40,6 +42,33 @@ export function useConversationsList(props: {
   const currentUserId = ref(userService.getUserId())
   const unreadMessages = reactive<Record<string, number>>({})
   const processedMessages = reactive<Set<string>>(new Set())
+  const pendingInboxSessions = new Set<string>()
+  let inboxRefreshTimer: ReturnType<typeof setTimeout> | null = null
+
+  const joinInboxRoom = () => {
+    const orgId = userService.getCurrentUser()?.organization_id
+    if (orgId && hasAnyPermission(['view_all_chats', 'manage_all_chats', 'view_unassigned_chats'])) {
+      socketService.emit('join_room', { session_id: `org_inbox_${orgId}` })
+    }
+  }
+
+  const refreshInbox = (sessionId?: string) => {
+    if (sessionId) pendingInboxSessions.add(sessionId)
+    if (inboxRefreshTimer) clearTimeout(inboxRefreshTimer)
+    inboxRefreshTimer = setTimeout(() => {
+      inboxRefreshTimer = null
+      emit('inboxChanged')
+      const activeId = selectedId.value
+      if (activeId && (!sessionId || pendingInboxSessions.has(activeId))) {
+        void loadChatDetail(activeId, true)
+      }
+      pendingInboxSessions.clear()
+    }, 150)
+  }
+
+  const handleInboxChanged = (data: { session_id?: string }) => {
+    if (data?.session_id) refreshInbox(data.session_id)
+  }
 
   // Socket event handlers
   const handleChatReply = (data: {
@@ -123,12 +152,14 @@ export function useConversationsList(props: {
   const setupSocketListeners = () => {
 
     socketService.on('chat_reply', handleChatReply)
+    socketService.on('inbox_changed', handleInboxChanged)
     socketService.on('room_event', handleRoomEvent)
   }
 
   const cleanupSocketListeners = () => {
 
     socketService.off('chat_reply', handleChatReply)
+    socketService.off('inbox_changed', handleInboxChanged)
     socketService.off('room_event', handleRoomEvent)
   }
 
@@ -144,20 +175,22 @@ export function useConversationsList(props: {
     if (userId) {
       socketService.emit('join_room', { session_id: `user_${userId}` })
     }
+    joinInboxRoom()
+    refreshInbox()
   }
 
  
 
   /**
-   * @param force refetch even when this chat is already open — the Refresh
-   *   button. Live socket updates only arrive once a human takes a chat over;
-   *   while the AI is answering, this is how an agent pulls the latest turns.
+   * @param force refetch even when this chat is already open, without hiding
+   *   the chat pane while live updates arrive.
    */
   const loadChatDetail = async (sessionId: string, force = false) => {
     try {
       // Only load full chat detail if it's a new chat or not loaded yet
       if (force || !selectedChat.value || selectedChat.value.session_id !== sessionId) {
-        chatLoading.value = true
+        const changingChat = !selectedChat.value || selectedChat.value.session_id !== sessionId
+        if (changingChat) chatLoading.value = true
         selectedId.value = sessionId
         const detail = await chatService.getChatDetail(sessionId)
         
@@ -170,7 +203,9 @@ export function useConversationsList(props: {
           })
         }
         
+        if (selectedId.value !== sessionId) return
         selectedChat.value = detail
+        if (force) emit('chatUpdated', detail)
         
         // Clear unread messages for this chat
         if (unreadMessages[sessionId]) {
@@ -224,6 +259,7 @@ export function useConversationsList(props: {
     if (userId) {
       socketService.emit('join_room', { session_id: `user_${userId}` })
     }
+    joinInboxRoom()
   })
 
   // Cleanup on unmount
@@ -233,6 +269,9 @@ export function useConversationsList(props: {
     if (userId) {
       socketService.emit('leave_room', { session_id: `user_${userId}` })
     }
+    const orgId = userService.getCurrentUser()?.organization_id
+    if (orgId) socketService.emit('leave_room', { session_id: `org_inbox_${orgId}` })
+    if (inboxRefreshTimer) clearTimeout(inboxRefreshTimer)
     cleanupSocketListeners()
     socketService.offReconnect(handleSocketReconnect)
   })

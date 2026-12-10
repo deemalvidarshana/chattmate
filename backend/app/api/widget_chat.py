@@ -27,6 +27,8 @@ import traceback
 from app.agents.chat_agent import ChatAgent, ChatResponse
 from app.core.auth_utils import authenticate_socket, authenticate_socket_conversation_token
 from app.database import get_db
+from app.core.auth import has_any_permission
+from app.models.user import User
 from app.repositories.ai_config import AIConfigRepository
 from app.repositories.widget import WidgetRepository
 from app.repositories.agent_shopify_config_repository import AgentShopifyConfigRepository
@@ -1495,6 +1497,25 @@ async def handle_join_room(sid, data):
                 raise ValueError("Unauthorized to join org ticket room")
             await sio.enter_room(sid, session_id, namespace='/agent')
             logger.info(f"Agent {session.get('user_id')} joined ticket room for org {org_id}")
+            return
+
+        # Only staff allowed to see the shared AI inbox may receive its
+        # change notifications. The client-supplied room name alone is never
+        # proof of access to an organization's conversations.
+        if session_id.startswith('org_inbox_'):
+            org_id = session_id.removeprefix('org_inbox_')
+            if str(session.get('organization_id')) != org_id:
+                raise ValueError("Unauthorized to join inbox room")
+            db = next(get_db())
+            user = db.query(User).filter(
+                User.id == uuid.UUID(str(session.get('user_id'))),
+                User.organization_id == uuid.UUID(org_id),
+            ).first()
+            if user is None or not has_any_permission(user, (
+                'view_all_chats', 'manage_all_chats', 'view_unassigned_chats',
+            )):
+                raise ValueError("Unauthorized to join inbox room")
+            await sio.enter_room(sid, session_id, namespace='/agent')
             return
 
         # Verify this agent has permission to join this room
