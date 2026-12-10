@@ -20,6 +20,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.channels.base import SendResult, WindowStatus
+from app.models.file_attachment import FileAttachment
+from app.repositories.chat import ChatRepository
 from app.repositories.channels import ChannelAccountRepository, ChannelConversationRepository
 from app.repositories.session_to_agent import SessionToAgentRepository
 from app.services import message_delivery
@@ -132,3 +134,92 @@ async def test_send_failure_reported(db, test_agent, test_customer, test_organiz
 
     assert result.ok is False
     assert result.reason == 'chat not found'
+
+
+@pytest.mark.asyncio
+async def test_attachment_only_reply_is_sent_to_channel(
+    db, test_agent, test_customer, test_organization, mock_sio, monkeypatch,
+):
+    session, account = make_channel_session(db, test_agent, test_customer, test_organization)
+    message = ChatRepository(db).create_message({
+        'message': '', 'message_type': 'agent', 'session_id': str(session.session_id),
+        'organization_id': str(test_organization.id), 'agent_id': str(test_agent.id),
+        'customer_id': str(test_customer.id),
+    })
+    attachment = FileAttachment(
+        file_url=f'/uploads/chat_attachments/{test_organization.id}/invoice.pdf',
+        filename='invoice.pdf', content_type='application/pdf', file_size=8,
+        chat_history_id=message.id, organization_id=test_organization.id,
+    )
+    db.add(attachment)
+    db.commit()
+    adapter = MagicMock()
+    adapter.check_delivery_window.return_value = WindowStatus.OK
+    adapter.send_file = AsyncMock(return_value=SendResult(ok=True, external_message_id='wamid.1'))
+    adapter.send_text = AsyncMock()
+    monkeypatch.setattr(message_delivery, 'get_adapter', lambda _: adapter)
+    monkeypatch.setattr(message_delivery, '_read_attachment_bytes', AsyncMock(return_value=b'%PDF-123'))
+
+    result = await deliver_to_customer(db, session, {
+        'message': '', 'message_id': message.id,
+        'attachments': [{'filename': 'invoice.pdf'}],
+    })
+
+    assert result.ok is True
+    adapter.send_file.assert_awaited_once()
+    sent_account, sent_conversation, filename, content, mime = adapter.send_file.await_args.args
+    assert sent_account.id == account.id
+    assert sent_conversation.session_id == session.session_id
+    assert (filename, content, mime) == ('invoice.pdf', b'%PDF-123', 'application/pdf')
+    adapter.send_text.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_attachment_send_failure_is_not_reported_as_delivered(
+    db, test_agent, test_customer, test_organization, mock_sio, monkeypatch,
+):
+    session, _ = make_channel_session(db, test_agent, test_customer, test_organization)
+    message = ChatRepository(db).create_message({
+        'message': '', 'message_type': 'agent', 'session_id': str(session.session_id),
+        'organization_id': str(test_organization.id), 'agent_id': str(test_agent.id),
+        'customer_id': str(test_customer.id),
+    })
+    db.add(FileAttachment(
+        file_url=f'/uploads/chat_attachments/{test_organization.id}/invoice.pdf',
+        filename='invoice.pdf', content_type='application/pdf', file_size=8,
+        chat_history_id=message.id, organization_id=test_organization.id,
+    ))
+    db.commit()
+    adapter = MagicMock()
+    adapter.check_delivery_window.return_value = WindowStatus.OK
+    adapter.send_file = AsyncMock(return_value=SendResult(ok=False, error='Meta rejected media'))
+    adapter.send_text = AsyncMock()
+    monkeypatch.setattr(message_delivery, 'get_adapter', lambda _: adapter)
+    monkeypatch.setattr(message_delivery, '_read_attachment_bytes', AsyncMock(return_value=b'%PDF-123'))
+
+    result = await deliver_to_customer(db, session, {
+        'message': '', 'message_id': message.id,
+        'attachments': [{'filename': 'invoice.pdf'}],
+    })
+
+    assert result.ok is False
+    assert result.reason == 'Meta rejected media'
+    adapter.send_text.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_local_attachment_read_stays_within_org_directory(tmp_path, monkeypatch):
+    org_id = uuid4()
+    folder = tmp_path / 'uploads' / 'chat_attachments' / str(org_id)
+    folder.mkdir(parents=True)
+    (folder / 'invoice.pdf').write_bytes(b'%PDF-1.7')
+    monkeypatch.chdir(tmp_path)
+    attachment = MagicMock(
+        file_url=f'/uploads/chat_attachments/{org_id}/invoice.pdf',
+        organization_id=org_id,
+    )
+    assert await message_delivery._read_attachment_bytes(attachment) == b'%PDF-1.7'
+
+    attachment.file_url = f'/uploads/chat_attachments/{org_id}/../another-org/secret.pdf'
+    with pytest.raises(FileNotFoundError):
+        await message_delivery._read_attachment_bytes(attachment)

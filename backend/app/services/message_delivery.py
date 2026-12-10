@@ -14,7 +14,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
+import asyncio
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 from sqlalchemy.orm import Session
@@ -23,6 +25,9 @@ from app.core.socketio import sio
 from app.channels import get_adapter, WindowStatus
 from app.models.channels import ChannelType
 from app.models.session_to_agent import SessionToAgent
+from app.models.chat_history import ChatHistory
+from app.models.file_attachment import FileAttachment
+from app.core.s3 import download_file_from_s3
 from app.repositories.channels import ChannelAccountRepository, ChannelConversationRepository
 from app.core.logger import get_logger
 
@@ -85,10 +90,39 @@ async def _deliver_to_channel(db: Session, session_record: SessionToAgent,
     if window is WindowStatus.UNDELIVERABLE:
         return DeliveryResult(ok=False, reason='window_expired')
 
+    if payload.get('attachments'):
+        message_id = payload.get('message_id')
+        if not message_id:
+            return DeliveryResult(ok=False, reason='missing_attachment_message')
+        attachments = (
+            db.query(FileAttachment)
+            .join(ChatHistory, FileAttachment.chat_history_id == ChatHistory.id)
+            .filter(
+                ChatHistory.id == message_id,
+                ChatHistory.session_id == session_record.session_id,
+                FileAttachment.organization_id == account.organization_id,
+            )
+            .order_by(FileAttachment.id)
+            .all()
+        )
+        if len(attachments) != len(payload['attachments']):
+            return DeliveryResult(ok=False, reason='attachment_not_found')
+        for attachment in attachments:
+            try:
+                content = await _read_attachment_bytes(attachment)
+            except Exception as exc:
+                logger.error("Could not read outbound attachment %s: %s", attachment.id, exc)
+                return DeliveryResult(ok=False, reason='attachment_unavailable')
+            sent = await adapter.send_file(
+                account, conversation, attachment.filename, content, attachment.content_type)
+            if not sent.ok:
+                logger.error("Failed delivering attachment %s on %s: %s",
+                             attachment.id, channel, sent.error)
+                return DeliveryResult(ok=False, reason=sent.error or 'media_send_failed',
+                                      can_template=sent.can_template)
+
     text = payload.get('message') or ''
     if not text.strip():
-        # Nothing textual to forward (e.g. attachment-only payloads until
-        # media support lands) — not a failure.
         return DeliveryResult(ok=True)
 
     send_result = await adapter.send_text(account, conversation, adapter.format_outbound(text))
@@ -100,3 +134,15 @@ async def _deliver_to_channel(db: Session, session_record: SessionToAgent,
         logger.info("WhatsApp reply accepted phone_number_id=%s session_id=%s message_id=%r",
                     account.external_account_id, session_id, send_result.external_message_id)
     return DeliveryResult(ok=True)
+
+
+async def _read_attachment_bytes(attachment: FileAttachment) -> bytes:
+    """Read the trusted server-side upload; never fetch a client-supplied URL."""
+    file_url = attachment.file_url
+    if file_url.startswith('/uploads/chat_attachments/'):
+        root = (Path('uploads/chat_attachments') / str(attachment.organization_id)).resolve()
+        path = Path(file_url.lstrip('/')).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            raise FileNotFoundError('Attachment is outside the organization upload directory')
+        return await asyncio.to_thread(path.read_bytes)
+    return await download_file_from_s3(file_url)

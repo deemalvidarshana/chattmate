@@ -18,7 +18,7 @@ from typing import ClassVar, List
 
 from app.channels.base import InboundMessage, SendResult, WindowStatus
 from app.channels.constants import DEFAULT_TEMPLATE_LANGUAGE
-from app.channels.meta_base import MetaBaseAdapter, graph_post
+from app.channels.meta_base import MetaBaseAdapter, graph_post, graph_url, _get_http_client, _graph_error
 from app.channels.registry import register_adapter
 from app.models.channels import ChannelAccount, ChannelConversation, ChannelType
 from app.core.logger import get_logger
@@ -135,6 +135,40 @@ class WhatsAppAdapter(MetaBaseAdapter):
                 "type": "text",
                 "text": {"preview_url": False, "body": text},
             },
+        )
+
+    async def send_file(self, account: ChannelAccount, conversation: ChannelConversation,
+                        filename: str, content: bytes, content_type: str) -> SendResult:
+        """Upload private inbox media to Meta, then send its media ID to the customer."""
+        if not content:
+            return SendResult(ok=False, error="Empty attachment")
+        media_type = "image" if content_type in ("image/jpeg", "image/png") else "document"
+        token = self.access_token(account)
+        try:
+            response = await _get_http_client().post(
+                graph_url(f"{account.external_account_id}/media"),
+                headers={"Authorization": f"Bearer {token}"},
+                data={"messaging_product": "whatsapp"},
+                files={"file": (filename, content, content_type)},
+                timeout=60.0,
+            )
+            if response.status_code >= 300:
+                return SendResult(ok=False, error=_graph_error(response))
+            media_id = response.json().get("id")
+            if not media_id:
+                return SendResult(ok=False, error="Meta did not return a media ID")
+        except Exception as exc:
+            logger.warning("WhatsApp media upload failed for %s: %s", filename, exc)
+            return SendResult(ok=False, error="WhatsApp media upload failed")
+
+        media = {"id": media_id}
+        if media_type == "document":
+            media["filename"] = filename
+        return await graph_post(
+            f"{account.external_account_id}/messages", token,
+            {"messaging_product": "whatsapp", "recipient_type": "individual",
+             "to": conversation.external_conversation_id, "type": media_type,
+             media_type: media},
         )
 
     async def send_template(self, account: ChannelAccount, conversation: ChannelConversation,

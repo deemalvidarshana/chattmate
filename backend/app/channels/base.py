@@ -95,6 +95,11 @@ class ChannelAdapter(ABC):
         """Deliver a media attachment. Default: unsupported."""
         return SendResult(ok=False, error=f"{self.channel_type} does not support media yet")
 
+    async def send_file(self, account: ChannelAccount, conversation: ChannelConversation,
+                        filename: str, content: bytes, content_type: str) -> SendResult:
+        """Deliver private uploaded bytes without exposing them at a public URL."""
+        return SendResult(ok=False, error=f"{self.channel_type} does not support file replies yet")
+
     def check_delivery_window(self, conversation: ChannelConversation) -> WindowStatus:
         """Whether the platform still accepts free-form outbound messages.
         Default: no window restrictions (Telegram, Slack, email...)."""

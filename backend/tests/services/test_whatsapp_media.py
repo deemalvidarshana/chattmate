@@ -8,6 +8,8 @@ from jose import jwt
 from starlette.exceptions import HTTPException
 
 from app.channels import get_adapter
+from app.channels.base import SendResult
+from app.channels import whatsapp as whatsapp_channel
 from app.core.config import settings
 from app.main import PublicUploads
 from app.api.file_upload import get_channel_media
@@ -82,3 +84,36 @@ async def test_pdf_opens_inline_and_can_be_downloaded(monkeypatch, tmp_path):
     download = await get_channel_media(42, token, download=True, db=db)
     assert inline.headers["content-disposition"].startswith("inline;")
     assert download.headers["content-disposition"].startswith("attachment;")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('mime,kind', [
+    ('application/pdf', 'document'), ('image/png', 'image'),
+])
+async def test_outbound_whatsapp_file_uploads_then_sends_media_id(monkeypatch, mime, kind):
+    account = SimpleNamespace(external_account_id='phone-123')
+    conversation = SimpleNamespace(external_conversation_id='94770000000')
+    adapter = get_adapter('whatsapp')
+    monkeypatch.setattr(adapter, 'access_token', lambda _: 'secret-token')
+    content = b'%PDF-1.7' if kind == 'document' else b'\x89PNG\r\n\x1a\n'
+    filename = 'invoice.pdf' if kind == 'document' else 'photo.png'
+
+    def upload(request):
+        assert request.url.path.endswith('/phone-123/media')
+        assert request.headers['authorization'] == 'Bearer secret-token'
+        assert b'messaging_product' in request.content
+        assert content in request.content
+        return httpx.Response(200, json={'id': 'media-123'})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(upload)) as client:
+        monkeypatch.setattr(whatsapp_channel, '_get_http_client', lambda: client)
+        post = AsyncMock(return_value=SendResult(ok=True, external_message_id='wamid.1'))
+        monkeypatch.setattr(whatsapp_channel, 'graph_post', post)
+        result = await adapter.send_file(account, conversation, filename, content, mime)
+
+    assert result.ok
+    body = post.await_args.args[2]
+    assert body['type'] == kind
+    assert body[kind]['id'] == 'media-123'
+    if kind == 'document':
+        assert body[kind]['filename'] == 'invoice.pdf'
