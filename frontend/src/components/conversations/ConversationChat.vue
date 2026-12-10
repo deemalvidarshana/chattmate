@@ -544,11 +544,12 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
         role="presentation" @click.self="previewAttachment = null">
         <section class="attachment-preview" :class="{
           'whatsapp-preview': currentChat.channel === 'whatsapp',
+          'image-only-preview': previewAttachment.content_type.startsWith('image/'),
           'voice-preview': currentChat.channel === 'whatsapp' && previewAttachment.content_type.startsWith('audio/')
         }"
           role="dialog" aria-modal="true"
           :aria-label="`Preview ${previewAttachment.filename}`">
-          <header class="attachment-preview-header">
+          <header v-if="!previewAttachment.content_type.startsWith('image/')" class="attachment-preview-header">
             <span class="attachment-preview-name">{{ previewAttachment.filename }}</span>
             <div class="attachment-preview-actions">
               <a :href="downloadUrl(previewAttachment.file_url)" aria-label="Download file">Download</a>
@@ -1334,6 +1335,15 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
 }
 
 .attachment-preview.whatsapp-preview { background: #111b20; color: #f7f9fa; }
+.attachment-preview.image-only-preview {
+  width: fit-content;
+  height: fit-content;
+  max-width: 100%;
+  max-height: 100%;
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
+}
 .attachment-preview.voice-preview { width: min(600px, 100%); height: 190px; }
 .whatsapp-preview .attachment-preview-header { background: #202c33; border-color: #34424a; }
 .whatsapp-preview .attachment-preview-actions a { color: var(--accent-solid); }
@@ -1377,6 +1387,14 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
   height: 100%;
   min-height: 0;
   object-fit: contain;
+}
+
+.image-only-preview .attachment-preview-image {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(900px, calc(100vw - 32px));
+  max-height: min(850px, calc(100vh - 32px));
 }
 
 .attachment-preview-document {
