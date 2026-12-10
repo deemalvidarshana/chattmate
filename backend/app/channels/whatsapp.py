@@ -54,15 +54,24 @@ class WhatsAppAdapter(MetaBaseAdapter):
                 }
                 for message in value["messages"]:
                     text = self._extract_text(message)
-                    if text is None:
-                        continue  # media/interactive types until media support lands
+                    kind = message.get("type")
+                    media = message.get(kind) or {} if kind in ("image", "video", "audio", "document", "sticker") else {}
+                    media_id = media.get("id") if isinstance(media, dict) else None
+                    if text is None and not media_id:
+                        continue
                     wa_id = message.get("from")
                     messages.append(InboundMessage(
                         external_account_id=str(phone_number_id),
                         external_conversation_id=str(wa_id),
                         external_user_id=str(wa_id),
                         external_message_id=str(message.get("id", "")),
-                        text=text,
+                        text=text if text is not None else (media.get("caption") or ""),
+                        attachments=[{
+                            "media_id": str(media_id),
+                            "kind": kind,
+                            "filename": media.get("filename"),
+                            "mime_type": media.get("mime_type"),
+                        }] if media_id else [],
                         # wa_id is the customer's number in E.164-without-plus,
                         # declared verbatim (like the SMS adapters) so the one
                         # normalize_msisdn boundary owns all '+' handling.

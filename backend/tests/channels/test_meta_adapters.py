@@ -171,6 +171,24 @@ class TestWhatsAppParse:
     def test_status_callback_yields_nothing(self):
         assert get_adapter("whatsapp").parse_inbound(WHATSAPP_STATUS_PAYLOAD) == []
 
+    @pytest.mark.parametrize("kind,details", [
+        ("document", {"id": "media-pdf", "mime_type": "application/pdf",
+                      "filename": "invoice.pdf", "caption": "Please check this"}),
+        ("image", {"id": "media-img", "mime_type": "image/jpeg"}),
+        ("audio", {"id": "media-audio", "mime_type": "audio/ogg"}),
+        ("video", {"id": "media-video", "mime_type": "video/mp4"}),
+    ])
+    def test_media_message_is_not_dropped(self, kind, details):
+        payload = {"entry": [{"changes": [{"value": {
+            "metadata": {"phone_number_id": "PN123"},
+            "messages": [{"from": "447000000001", "id": "wamid.media",
+                          "type": kind, kind: details}],
+        }}]}]}
+        messages = get_adapter("whatsapp").parse_inbound(payload)
+        assert len(messages) == 1
+        assert messages[0].attachments[0]["media_id"] == details["id"]
+        assert messages[0].text == details.get("caption", "")
+
     def test_button_reply_text(self):
         payload = {
             "object": "whatsapp_business_account",

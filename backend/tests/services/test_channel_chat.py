@@ -96,6 +96,27 @@ async def test_drops_message_when_no_agent_routed(db, account, use_test_db, test
 
 
 @pytest.mark.asyncio
+async def test_whatsapp_media_is_stored_without_empty_ai_reply(
+    db, routed_account, use_test_db, test_agent, mock_sio,
+):
+    routed_account.channel_type = "whatsapp"
+    db.commit()
+    inbound = make_inbound("")
+    inbound.attachments = [{"media_id": "media-1", "kind": "document",
+                            "filename": "invoice.pdf", "mime_type": "application/pdf"}]
+    with patch.object(channel_chat, "save_whatsapp_media", AsyncMock(return_value=[])) as save, \
+         patch.object(channel_chat, "_enrich_customer_name", AsyncMock()), \
+         patch.object(channel_chat.ChatAgent, "create_async", AsyncMock()) as create_agent:
+        await process_channel_message(routed_account.id, inbound)
+    save.assert_awaited_once()
+    create_agent.assert_not_awaited()
+    conversation = db.query(ChannelConversation).one()
+    messages = await ChatRepository(db).get_session_history(conversation.session_id)
+    assert len(messages) == 1
+    assert messages[0].message == "[WhatsApp document]"
+
+
+@pytest.mark.asyncio
 async def test_ai_path_creates_session_and_delivers(db, routed_account, use_test_db, test_ai_config, test_agent, mock_sio):
     response = SimpleNamespace(message="hi there", transfer_to_human=False,
                                end_chat=False, request_lead_capture=False)

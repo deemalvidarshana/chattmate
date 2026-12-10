@@ -20,6 +20,8 @@ from typing import Optional
 import uuid
 import os
 from datetime import datetime
+from pathlib import Path
+from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.s3 import upload_file_to_s3, get_s3_signed_url
@@ -28,10 +30,39 @@ from app.core.security import verify_conversation_token
 from app.models import User
 from app.core.auth import get_current_user
 from app.database import get_db
+from app.models.file_attachment import FileAttachment
 
 logger = get_logger(__name__)
 
 router = APIRouter()
+
+
+@router.get("/channel-media/{attachment_id}")
+async def get_channel_media(attachment_id: int, token: str,
+                            db: Session = Depends(get_db)):
+    """Serve private local channel media using a one-hour signed inbox link."""
+    from fastapi.responses import FileResponse
+
+    try:
+        claims = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+        if claims.get("attachment_id") != attachment_id:
+            raise ValueError("Attachment mismatch")
+    except (JWTError, ValueError):
+        raise HTTPException(status_code=404, detail="File not found")
+    attachment = db.query(FileAttachment).filter(FileAttachment.id == attachment_id).first()
+    if attachment is None or not attachment.file_url.startswith("uploads/_private_channel_media/"):
+        raise HTTPException(status_code=404, detail="File not found")
+    root = Path("uploads/_private_channel_media").resolve()
+    path = Path(attachment.file_url).resolve()
+    if not path.is_relative_to(root / str(attachment.organization_id)) or not path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    inline = attachment.content_type.startswith(("image/", "audio/", "video/"))
+    return FileResponse(
+        path, media_type=attachment.content_type,
+        filename=attachment.filename,
+        content_disposition_type="inline" if inline else "attachment",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 # Allowed file types and size limits
 ALLOWED_IMAGE_TYPES = {'image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'}

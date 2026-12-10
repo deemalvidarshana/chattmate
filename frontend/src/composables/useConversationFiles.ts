@@ -159,7 +159,8 @@ export function useConversationFiles(
     
     // Already a full download path (carries its own /api/v1) — resolve against
     // the API origin so the prefix isn't emitted twice.
-    if (fileUrl.startsWith('/api/v1/files/download/')) {
+    if (fileUrl.startsWith('/api/v1/files/download/') ||
+        fileUrl.startsWith('/api/v1/files/channel-media/')) {
       return resolveUploadUrl(fileUrl)
     }
 

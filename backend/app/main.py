@@ -420,8 +420,19 @@ if not os.path.exists("uploads"):
 if not os.path.exists("uploads/agents"):
     os.makedirs("uploads/agents")
 
+# Channel media lives on the existing durable uploads volume, but must never
+# be reachable through the public static mount. Only the signed files route
+# may serve it.
+class PublicUploads(StaticFiles):
+    async def get_response(self, path, scope):
+        if "_private_channel_media" in path.replace("\\", "/").lower().split("/"):
+            from starlette.exceptions import HTTPException
+            raise HTTPException(status_code=404)
+        return await super().get_response(path, scope)
+
+
 # Mount static files
-app.mount("/api/v1/uploads", StaticFiles(directory="uploads"), name="uploads")
+app.mount("/api/v1/uploads", PublicUploads(directory="uploads"), name="uploads")
 app.mount("/assets", StaticFiles(directory="assets"), name="assets")
 
 # Create final ASGI app

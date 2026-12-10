@@ -42,6 +42,9 @@ from app.repositories.session_to_agent import SessionToAgentRepository
 from app.services.chat_notifications import notify_new_chat
 from app.services.lead_capture import record_lead_from_response
 from app.services.message_delivery import DeliveryResult, deliver_to_customer
+from app.services.whatsapp_media import save_whatsapp_media
+from app.services.channel_media_links import channel_media_link
+from app.services.file_storage import resolve_public_url
 
 # Optional enterprise message-limit check (same seam as the widget path)
 try:
@@ -96,6 +99,27 @@ async def process_channel_message(account_id, inbound: InboundMessage) -> None:
             if state:
                 ChannelConversationRepository(db).set_extra(
                     conversation, {**(conversation.extra or {}), **state})
+
+        # Media has no text for the AI to reason over. Keep the original file
+        # in the inbox instead of dropping it or eliciting an empty AI reply.
+        if account.channel_type == "whatsapp" and inbound.attachments:
+            if not inbound.text:
+                inbound.text = f"[WhatsApp {inbound.attachments[0].get('kind', 'attachment')}]"
+            stored = _store_customer_message(db, inbound, session_record, agent_id,
+                                             customer_id, org_id, account)
+            files = await save_whatsapp_media(db, account, inbound, stored.id, customer_id)
+            attachments = []
+            for file in files:
+                url = (channel_media_link(file.id)
+                       if file.file_url.startswith("uploads/_private_channel_media/")
+                       else await resolve_public_url(file.file_url))
+                attachments.append({"id": file.id, "filename": file.filename,
+                                    "file_url": url, "content_type": file.content_type,
+                                    "file_size": file.file_size})
+            await _relay_to_human(session_record, inbound,
+                                  created_at=getattr(stored, 'created_at', None),
+                                  attachments=attachments)
+            return
 
         # Human is handling (or transfer is pending): store + relay to the
         # agent dashboard, never run the bot.
@@ -399,7 +423,8 @@ def _store_customer_message(db: Session, inbound: InboundMessage, session_record
 
 
 async def _relay_to_human(session_record, inbound: InboundMessage,
-                          created_at: Optional[datetime] = None) -> None:
+                          created_at: Optional[datetime] = None,
+                          attachments: Optional[list] = None) -> None:
     """Forward a customer message to the handling agent's dashboard rooms,
     mirroring the widget's chat_reply events."""
     session_id = str(session_record.session_id)
@@ -411,6 +436,7 @@ async def _relay_to_human(session_record, inbound: InboundMessage,
         # The inbox appends the message live off this field; without it the
         # handler builds an invalid Date and the message only shows on refetch.
         'created_at': (created_at or datetime.now(timezone.utc)).isoformat(),
+        'attachments': attachments or [],
     }
     if session_record.user_id is not None:
         await sio.emit('chat_reply', payload, room=f"user_{session_record.user_id}", namespace='/agent')

@@ -33,6 +33,7 @@ from datetime import datetime
 from pydantic import BaseModel
 from app.core.s3 import get_s3_signed_url
 from app.core.config import settings
+from app.services.channel_media_links import channel_media_link
 from app.services.sentiment import analyze_sentiment, compute_session_sentiment
 
 logger = get_logger(__name__)
@@ -324,18 +325,17 @@ class ChatRepository:
             .all()
         )
         
-        # Generate signed URLs for S3 attachments
-        if settings.S3_FILE_STORAGE:
-            for message in messages:
-                if message.attachments:
-                    for attachment in message.attachments:
-                        if attachment.file_url:
-                            try:
-                                signed_url = await get_s3_signed_url(attachment.file_url)
-                                # Store the signed URL in a temporary attribute
-                                attachment.file_url = signed_url
-                            except Exception as e:
-                                logger.error(f"Error generating signed URL for attachment {attachment.id}: {str(e)}")
+        # Never expose private channel media as a raw filesystem path. S3
+        # objects use the existing short-lived presigned URL mechanism.
+        for message in messages:
+            for attachment in message.attachments or []:
+                if attachment.file_url.startswith("uploads/_private_channel_media/"):
+                    attachment.file_url = channel_media_link(attachment.id)
+                elif settings.S3_FILE_STORAGE and attachment.file_url:
+                    try:
+                        attachment.file_url = await get_s3_signed_url(attachment.file_url)
+                    except Exception as e:
+                        logger.error(f"Error generating signed URL for attachment {attachment.id}: {str(e)}")
                                 
         
         return messages
