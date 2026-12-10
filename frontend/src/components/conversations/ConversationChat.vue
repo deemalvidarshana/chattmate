@@ -1393,22 +1393,6 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
   margin-left: 4px;
 }
 
-.message.agent .attachment-link {
-  background: color-mix(in srgb, var(--on-accent) 12%, transparent);
-  border-color: color-mix(in srgb, var(--on-accent) 22%, transparent);
-  color: var(--on-accent);
-}
-
-.message.agent .attachment-link:hover {
-  background: color-mix(in srgb, var(--on-accent) 18%, transparent);
-  border-color: color-mix(in srgb, var(--on-accent) 32%, transparent);
-}
-
-.message.agent .attachment-link svg,
-.message.agent .attachment-size {
-  color: var(--on-accent);
-}
-
 /* Image attachment styles */
 .attachment-image-container {
   display: flex;
@@ -1430,15 +1414,6 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
 .attachment-image:hover {
   border-color: var(--primary-color);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-.message.agent .attachment-image {
-  border-color: color-mix(in srgb, var(--on-accent) 22%, transparent);
-}
-
-.message.agent .attachment-image:hover {
-  border-color: color-mix(in srgb, var(--on-accent) 40%, transparent);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
 .attachment-image-info {
