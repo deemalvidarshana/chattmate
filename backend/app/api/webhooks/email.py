@@ -17,6 +17,7 @@ limitations under the License.
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from starlette.datastructures import UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.webhooks.common import is_duplicate_message
@@ -53,7 +54,20 @@ async def email_webhook(
         payload = await request.json()
     else:
         form = await request.form()
-        payload = {key: str(value) for key, value in form.items()}
+        payload = {key: str(value) for key, value in form.items()
+                   if not isinstance(value, UploadFile)}
+        attachments = []
+        for key, value in form.multi_items():
+            if not isinstance(value, UploadFile):
+                continue
+            content = await value.read(25 * 1024 * 1024 + 1)
+            if not content or len(content) > 25 * 1024 * 1024:
+                continue
+            attachments.append({"kind": "file", "filename": value.filename,
+                                "mime_type": value.content_type, "content": content})
+            if len(attachments) == 5:
+                break
+        payload["_attachments"] = attachments
 
     adapter = get_adapter(ChannelType.EMAIL.value)
     for inbound in adapter.parse_inbound(payload):

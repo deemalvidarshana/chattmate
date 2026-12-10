@@ -113,6 +113,27 @@ INSTAGRAM_PAYLOAD = {
 }
 
 
+@pytest.mark.parametrize("channel,payload", [
+    ("messenger", MESSENGER_PAYLOAD),
+    ("instagram", INSTAGRAM_PAYLOAD),
+])
+def test_media_only_message_reaches_channel_pipeline(channel, payload):
+    import copy
+
+    media_payload = copy.deepcopy(payload)
+    message = media_payload["entry"][0]["messaging"][0]["message"]
+    message.pop("text")
+    message["attachments"] = [{
+        "type": "image", "payload": {"url": "https://scontent.xx.fbcdn.net/photo.jpg"},
+    }]
+
+    inbound = get_adapter(channel).parse_inbound(media_payload)
+
+    assert len(inbound) == 1
+    assert inbound[0].text is None
+    assert inbound[0].attachments[0]["kind"] == "image"
+
+
 class TestSignatureAndChallenge:
     def test_valid_signature(self, monkeypatch):
         monkeypatch.setattr(settings, "META_APP_SECRET", "s3cret")

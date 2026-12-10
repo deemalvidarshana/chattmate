@@ -28,6 +28,15 @@ from app.channels.line import LineAdapter
 
 
 class TestEmailAdapter:
+    def test_parse_attachment_only_message(self):
+        attachment = {"content": b"pdf-data", "filename": "invoice.pdf",
+                      "mime_type": "application/pdf"}
+        message = get_adapter("email").parse_inbound({
+            "from": "ada@example.com", "_attachments": [attachment],
+        })[0]
+        assert message.text == ""
+        assert message.attachments == [attachment]
+
     def test_parse_sendgrid_style(self):
         payload = {
             "from": "Ada Lovelace <ada@example.com>",

@@ -146,20 +146,25 @@ class EmailAdapter(ChannelAdapter):
 
         text = payload.get("text") or payload.get("RawTextBody") or payload.get("body") or ""
         text = strip_quoted_reply(str(text))
-        if not text:
+        attachments = payload.get("_attachments") or []
+        if not text and not attachments:
             return []
 
         message_id = str(payload.get("MessageId") or payload.get("message_id")
                          or self._header(payload, "Message-ID") or "")
         subject = str(payload.get("subject") or payload.get("Subject") or "")
+        fallback = hashlib.sha256(text.encode())
+        for attachment in attachments:
+            fallback.update(attachment.get("content") or b"")
 
         return [InboundMessage(
             external_account_id="",  # resolved from the webhook path
             external_conversation_id=sender_email,
             external_user_id=sender_email,
             external_message_id=message_id or
-                f"{sender_email}:{hashlib.sha256(text.encode()).hexdigest()[:32]}",
+                f"{sender_email}:{fallback.hexdigest()[:32]}",
             text=text,
+            attachments=attachments,
             profile={"name": sender_name or None, "email": sender_email,
                      "subject": subject, "inbound_message_id": message_id},
         )]

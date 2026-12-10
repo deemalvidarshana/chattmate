@@ -104,9 +104,7 @@ class TelegramAdapter(ChannelAdapter):
         return hmac.compare_digest(provided, account.webhook_secret or "")
 
     def parse_inbound(self, payload: dict) -> List[InboundMessage]:
-        """Normalize a Telegram Update. Only plain user text messages become
-        InboundMessages; bot echoes, shared contacts (handled as interactions)
-        and service updates are ignored."""
+        """Normalize user text and supported media; shared contacts are separate."""
         message = payload.get("message") or {}
         sender = message.get("from") or {}
         chat = message.get("chat") or {}
@@ -114,8 +112,22 @@ class TelegramAdapter(ChannelAdapter):
             return []
 
         text = message.get("text") or message.get("caption")
-        if not text:
-            return []  # media / contact-only messages aren't customer text turns
+        attachments = []
+        photos = message.get("photo") or []
+        media = (photos[-1] if photos else None)
+        kind = "image" if media else None
+        if not media:
+            for key in ("voice", "audio", "document", "video", "animation"):
+                if message.get(key):
+                    media, kind = message[key], key
+                    break
+        if media and media.get("file_id"):
+            attachments.append({
+                "file_id": media["file_id"], "kind": kind,
+                "filename": media.get("file_name"), "mime_type": media.get("mime_type"),
+            })
+        if not text and not attachments:
+            return []
 
         name = " ".join(filter(None, [sender.get("first_name"), sender.get("last_name")])) or sender.get("username")
         timestamp = None
@@ -128,6 +140,7 @@ class TelegramAdapter(ChannelAdapter):
             external_user_id=str(sender.get("id", chat["id"])),
             external_message_id=str(message.get("message_id", "")),
             text=text,
+            attachments=attachments,
             profile={"name": name, "username": sender.get("username")},
             timestamp=timestamp,
         )]

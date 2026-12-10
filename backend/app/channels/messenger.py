@@ -66,8 +66,7 @@ class MessengerAdapter(MetaBaseAdapter):
         return entry.get("messaging") or []
 
     def parse_inbound(self, payload: dict) -> List[InboundMessage]:
-        """Normalize per-entry messaging events. Echoes, delivery/read receipts
-        and attachment-only messages yield nothing."""
+        """Normalize text and media messages, excluding echoes and receipts."""
         messages: List[InboundMessage] = []
         for entry in payload.get("entry", []):
             account_id = str(entry.get("id", ""))
@@ -76,7 +75,16 @@ class MessengerAdapter(MetaBaseAdapter):
                 if not message or message.get("is_echo"):
                     continue
                 text = message.get("text")
-                if not text:
+                attachments = []
+                for media in message.get("attachments") or []:
+                    payload_data = media.get("payload") or {}
+                    url = payload_data.get("url") or media.get("url")
+                    if url:
+                        attachments.append({
+                            "url": url, "kind": media.get("type") or "file",
+                            "filename": payload_data.get("filename"),
+                        })
+                if not text and not attachments:
                     continue
                 sender_id = str((event.get("sender") or {}).get("id", ""))
                 if not sender_id:
@@ -87,6 +95,7 @@ class MessengerAdapter(MetaBaseAdapter):
                     external_user_id=sender_id,
                     external_message_id=str(message.get("mid", "")),
                     text=text,
+                    attachments=attachments,
                     profile={},
                     timestamp=self._timestamp(self._event_seconds(event.get("timestamp"))),
                 ))

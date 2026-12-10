@@ -1425,11 +1425,7 @@ const acceptTypes = 'image/*,.pdf,.doc,.docx,.txt,.csv,.xlsx,.xls'
 const isHandedOverToHuman = computed(() => !!humanAgent.value?.human_agent_name)
 
 const canUploadMore = computed(() => {
-  // Attachments only allowed when:
-  // 1. allow_attachments setting is enabled
-  // 2. Chat has been handed over to a human agent (no need to wait for agent message)
-  // 3. Haven't reached max file limit
-  return allowAttachments.value && isHandedOverToHuman.value && uploadedAttachments.value.length < maxFiles
+  return allowAttachments.value && uploadedAttachments.value.length < maxFiles
 })
 
 

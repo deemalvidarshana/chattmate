@@ -244,11 +244,19 @@ class SlackAdapter(ChannelAdapter):
         if not (is_mention or is_dm):
             return []
         # Ignore bot messages and subtypes (edits, joins, message_changed...)
-        if event.get("bot_id") or event.get("subtype"):
+        if event.get("bot_id") or event.get("subtype") not in (None, "file_share"):
             return []
 
         text = _MENTION_RE.sub("", event.get("text") or "").strip()
-        if not text:
+        attachments = []
+        for file in event.get("files") or []:
+            url = file.get("url_private_download") or file.get("url_private")
+            if url:
+                attachments.append({
+                    "url": url, "kind": file.get("filetype") or "file",
+                    "filename": file.get("name"), "mime_type": file.get("mimetype"),
+                })
+        if not text and not attachments:
             return []
 
         channel = event.get("channel", "")
@@ -276,6 +284,7 @@ class SlackAdapter(ChannelAdapter):
             external_user_id=str(event.get("user", "")),
             external_message_id=payload.get("event_id") or ts,
             text=text,
+            attachments=attachments,
             timestamp=timestamp,
         )]
 

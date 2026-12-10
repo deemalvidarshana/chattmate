@@ -107,14 +107,48 @@ async def test_whatsapp_media_is_stored_without_empty_ai_reply(
                             "filename": "invoice.pdf", "mime_type": "application/pdf"}]
     with patch.object(channel_chat, "save_whatsapp_media", AsyncMock(return_value=[])) as save, \
          patch.object(channel_chat, "_enrich_customer_name", AsyncMock()), \
+         patch.object(channel_chat, "_send_via_adapter", AsyncMock()) as fallback, \
          patch.object(channel_chat.ChatAgent, "create_async", AsyncMock()) as create_agent:
         await process_channel_message(routed_account.id, inbound)
     save.assert_awaited_once()
+    fallback.assert_awaited_once()
     create_agent.assert_not_awaited()
     conversation = db.query(ChannelConversation).one()
     messages = await ChatRepository(db).get_session_history(conversation.session_id)
     assert len(messages) == 1
     assert messages[0].message == "[WhatsApp document]"
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_media_reaches_ai_without_duplicate_customer_message(
+    db, routed_account, use_test_db, test_ai_config, mock_sio,
+):
+    routed_account.channel_type = "whatsapp"
+    db.commit()
+    inbound = make_inbound("What does this invoice say?")
+    inbound.attachments = [{"media_id": "media-1", "kind": "document"}]
+    file = SimpleNamespace(
+        id=3, file_url="uploads/_private_channel_media/file.pdf",
+        filename="invoice.pdf", content_type="application/pdf", file_size=100,
+    )
+    agent = MagicMock()
+    agent.get_response = AsyncMock(return_value=SimpleNamespace(
+        message="The total is $20.", transfer_to_human=False, end_chat=False))
+    agent.safe_cleanup_mcp_tools = AsyncMock()
+    with patch.object(channel_chat, "save_whatsapp_media", AsyncMock(return_value=[file])), \
+         patch.object(channel_chat, "prepare_agent_media", AsyncMock(return_value=({}, "Invoice total: $20"))), \
+         patch.object(channel_chat, "_enrich_customer_name", AsyncMock()), \
+         patch.object(channel_chat.ChatAgent, "create_async", AsyncMock(return_value=agent)), \
+         patch.object(channel_chat, "deliver_to_customer", AsyncMock(return_value=DeliveryResult(ok=True))):
+        await process_channel_message(routed_account.id, inbound)
+
+    args = agent.get_response.await_args.kwargs
+    assert args["persist_user_message"] is False
+    assert "Invoice total: $20" in args["message"]
+    conversation = db.query(ChannelConversation).one()
+    messages = await ChatRepository(db).get_session_history(conversation.session_id)
+    assert len(messages) == 1
+    assert messages[0].message == "What does this invoice say?"
 
 
 @pytest.mark.asyncio

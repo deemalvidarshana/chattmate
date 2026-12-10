@@ -104,13 +104,13 @@ class LineAdapter(ChannelAdapter):
         return hmac.compare_digest(expected, signature)
 
     def parse_inbound(self, payload: dict) -> List[InboundMessage]:
-        """Normalize webhook events; only one-on-one text messages become
-        InboundMessages."""
+        """Normalize one-on-one text and media messages."""
         messages: List[InboundMessage] = []
         for event in payload.get("events", []):
             message = event.get("message") or {}
             source = event.get("source") or {}
-            if event.get("type") != "message" or message.get("type") != "text":
+            kind = message.get("type")
+            if event.get("type") != "message" or kind not in ("text", "image", "video", "audio", "file"):
                 continue
             user_id = source.get("userId")
             if not user_id:
@@ -123,7 +123,11 @@ class LineAdapter(ChannelAdapter):
                 external_conversation_id=str(user_id),
                 external_user_id=str(user_id),
                 external_message_id=str(message.get("id", "")),
-                text=message.get("text", ""),
+                text=message.get("text", "") if kind == "text" else "",
+                attachments=[{
+                    "message_id": str(message.get("id")), "kind": kind,
+                    "filename": message.get("fileName"),
+                }] if kind != "text" and message.get("id") else [],
                 timestamp=timestamp,
             ))
         return messages

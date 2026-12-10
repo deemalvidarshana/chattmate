@@ -80,8 +80,10 @@ def test_parse_ignores_bot_messages(adapter):
     assert adapter.parse_inbound(BOT_MESSAGE_UPDATE) == []
 
 
-def test_parse_ignores_media_only_messages(adapter):
-    assert adapter.parse_inbound(MEDIA_ONLY_UPDATE) == []
+def test_parse_media_only_messages(adapter):
+    messages = adapter.parse_inbound(MEDIA_ONLY_UPDATE)
+    assert len(messages) == 1
+    assert messages[0].attachments[0]["file_id"]
 
 
 def test_parse_ignores_non_message_updates(adapter):

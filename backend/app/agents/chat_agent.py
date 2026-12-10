@@ -943,7 +943,7 @@ Keep your responses concise and focused. Provide clear, actionable information i
            show_tool_calls=settings.ENVIRONMENT == "development"
           )
 
-    async def _arun(self, message: str, session_id: str = None):
+    async def _arun(self, message: str, session_id: str = None, media: dict | None = None):
         """Run the agent, shedding conversation history if the prompt overflows.
 
         A knowledge-grounded turn is the largest request the agent ever makes:
@@ -967,7 +967,8 @@ Keep your responses concise and focused. Provide clear, actionable information i
             for attempt in range(attempts):
                 try:
                     return await asyncio.wait_for(
-                        self.agent.arun(message=message, session_id=session_id, stream=False),
+                        self.agent.arun(message=message, session_id=session_id, stream=False,
+                                        **(media or {})),
                         timeout=settings.AGENT_RUN_TIMEOUT,
                     )
                 except Exception as exc:
@@ -1327,7 +1328,10 @@ Keep your responses concise and focused. Provide clear, actionable information i
             transfer_group_id=transfer_group_id
         )
 
-    async def get_response(self, message: str, session_id: str = None, org_id: str = None, agent_id: str = None, customer_id: str = None) -> ChatResponse:
+    async def get_response(self, message: str, session_id: str = None, org_id: str = None,
+                           agent_id: str = None, customer_id: str = None,
+                           media: dict | None = None,
+                           persist_user_message: bool = True) -> ChatResponse:
         """
         Get a response from the agent.
         """
@@ -1359,15 +1363,16 @@ Keep your responses concise and focused. Provide clear, actionable information i
                 self.agent.session_id = session_id
 
                 # Create user message
-                chat_repo.create_message({
-                    "message": message,
-                    "message_type": "user",
-                    "session_id": session_id,
-                    "organization_id": org_id,
-                    "agent_id": agent_id,
-                    "customer_id": customer_id,
-                    "attributes": guardrail_verdict.as_attributes()
-                })
+                if persist_user_message:
+                    chat_repo.create_message({
+                        "message": message,
+                        "message_type": "user",
+                        "session_id": session_id,
+                        "organization_id": org_id,
+                        "agent_id": agent_id,
+                        "customer_id": customer_id,
+                        "attributes": guardrail_verdict.as_attributes()
+                    })
 
                 if guardrail_verdict.block:
                     # Blocked pre-inference: reply with the canned line, store
@@ -1403,7 +1408,7 @@ Keep your responses concise and focused. Provide clear, actionable information i
                 self._groq_json_capture.clear()
                 _salvaged_content = None
                 try:
-                    response = await self._arun(message, session_id)
+                    response = await self._arun(message, session_id, media=media)
                 except asyncio.TimeoutError:
                     logger.warning(
                         f"Agent run timed out after {settings.AGENT_RUN_TIMEOUT}s and was cancelled "
