@@ -22,11 +22,13 @@ export interface BillingPlan {
   description?: string | null
   price_cents: number
   currency: string
-  max_ai_messages_per_month: number | null
-  max_conversations_per_month: number | null
-  max_agents: number | null
-  max_seats: number | null
-  max_knowledge_docs: number | null
+  limits: {
+    ai_messages: number | null
+    conversations: number | null
+    agents: number | null
+    seats: number | null
+    knowledge_docs: number | null
+  }
 }
 
 export interface PlansResponse {

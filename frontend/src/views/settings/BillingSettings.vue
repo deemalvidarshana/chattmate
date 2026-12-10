@@ -92,7 +92,8 @@ const pay = async () => {
   }
 }
 
-const limit = (value: number | null) => (value === null ? 'Unlimited' : value.toLocaleString())
+const limit = (value: number | null | undefined) =>
+  value === null ? 'Unlimited' : value === undefined ? '—' : value.toLocaleString()
 
 onMounted(load)
 </script>
@@ -163,11 +164,11 @@ onMounted(load)
             </p>
 
             <ul class="plan__limits">
-              <li>{{ limit(plan.max_ai_messages_per_month) }} AI messages</li>
-              <li>{{ limit(plan.max_conversations_per_month) }} conversations</li>
-              <li>{{ limit(plan.max_agents) }} agents</li>
-              <li>{{ limit(plan.max_seats) }} seats</li>
-              <li>{{ limit(plan.max_knowledge_docs) }} knowledge documents</li>
+              <li>{{ limit(plan.limits?.ai_messages) }} AI messages</li>
+              <li>{{ limit(plan.limits?.conversations) }} conversations</li>
+              <li>{{ limit(plan.limits?.agents) }} agents</li>
+              <li>{{ limit(plan.limits?.seats) }} seats</li>
+              <li>{{ limit(plan.limits?.knowledge_docs) }} knowledge documents</li>
             </ul>
 
             <button
