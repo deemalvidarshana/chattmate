@@ -22,7 +22,7 @@ import { userService } from '@/services/user'
 import { socketService } from '@/services/socket'
 import { toast } from 'vue-sonner'
 import LinkedTicketCard from '@/components/tickets/LinkedTicketCard.vue'
-import { permissionChecks } from '@/utils/permissions'
+import { hasPermission, permissionChecks } from '@/utils/permissions'
 import { canRequestRating, endChatMessage as endChatMessageFor } from '@/utils/endChat'
 import { getInitials } from '@/utils/text'
 import type { Teammate } from '@/services/users'
@@ -76,6 +76,33 @@ const canEndChat = computed(() => {
     props.chatInfo.user_id === currentUserId
   )
 })
+
+const canReleaseToAi = computed(() => !!props.chatInfo
+  && props.chatInfo.status === 'open'
+  && !!props.chatInfo.user_id
+  && !!props.chatInfo.agent?.id
+  && permissionChecks.canTakeOverChats()
+  && (props.chatInfo.user_id === currentUserId
+      || hasPermission('manage_all_chats') || hasPermission('super_admin')))
+
+const handleReleaseToAi = async () => {
+  if (!props.chatInfo) return
+  try {
+    actionLoading.value = true
+    const updated = await chatService.releaseChatToAi(props.chatInfo.session_id)
+    emit('chatUpdated', updated)
+    emit('refresh')
+    toast.success('Chat returned to AI', {
+      description: 'The AI will answer the next customer message.'
+    })
+  } catch (err: any) {
+    toast.error('Could not return chat to AI', {
+      description: err.response?.data?.detail || 'Please try again'
+    })
+  } finally {
+    actionLoading.value = false
+  }
+}
 
 const handleTakeover = async () => {
   if (!props.chatInfo) return
@@ -371,6 +398,14 @@ const confirmReassign = async () => {
             @click="openReassign"
           >
             Reassign Chat
+          </button>
+          <button
+            v-if="canReleaseToAi"
+            class="action-btn takeover-btn"
+            :disabled="actionLoading"
+            @click="handleReleaseToAi"
+          >
+            {{ actionLoading ? 'Returning to AI...' : 'Release to AI' }}
           </button>
           
 

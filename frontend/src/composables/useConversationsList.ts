@@ -114,8 +114,10 @@ export function useConversationsList(props: {
   }
 
   const handleRoomEvent = (data: unknown) => {
-    console.log('Room event received:', data)
-    // You can handle join/leave events here if needed
+    if (data && typeof data === 'object' && 'type' in data
+        && data.type === 'released_to_ai') {
+      emit('refresh')
+    }
   }
 
   const setupSocketListeners = () => {
@@ -249,4 +251,4 @@ export function useConversationsList(props: {
     unreadMessages,
     clearUnread
   }
-} 
+}

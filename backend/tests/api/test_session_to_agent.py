@@ -363,6 +363,38 @@ def test_takeover_chat_success(client, db, user_with_manage_chats_permission,
     assert "status" in data
     assert data["status"] == SessionStatus.OPEN.value
 
+
+def test_release_to_ai_reopens_ai_routing(client, db, user_with_manage_chats_permission,
+                                          create_chat_session):
+    session = create_chat_session()
+    session.user_id = user_with_manage_chats_permission.id
+    session.status = SessionStatus.OPEN
+    db.commit()
+
+    response = client.post(
+        f"/api/v1/session-to-agent/{session.session_id}/release-to-ai")
+
+    assert response.status_code == 200, response.text
+    db.refresh(session)
+    assert session.user_id is None
+    assert session.status == SessionStatus.OPEN
+    assert response.json()["user_id"] is None
+
+
+def test_release_to_ai_rejects_closed_chat(client, db, user_with_manage_chats_permission,
+                                           create_chat_session):
+    session = create_chat_session()
+    session.user_id = user_with_manage_chats_permission.id
+    session.status = SessionStatus.CLOSED
+    db.commit()
+
+    response = client.post(
+        f"/api/v1/session-to-agent/{session.session_id}/release-to-ai")
+
+    assert response.status_code == 400
+    db.refresh(session)
+    assert session.user_id == user_with_manage_chats_permission.id
+
 def test_takeover_chat_no_permission(client, db, regular_user, create_chat_session):
     """Test chat takeover with insufficient permissions"""
     session = create_chat_session()

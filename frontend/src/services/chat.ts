@@ -57,5 +57,10 @@ export const chatService = {
   async reassignChat(sessionId: string, toUserId: string) {
     const response = await api.post(`/sessions/${sessionId}/reassign`, null, { params: { to_user_id: toUserId } })
     return response.data as ChatDetail
+  },
+
+  async releaseChatToAi(sessionId: string): Promise<ChatDetail> {
+    const response = await api.post<ChatDetail>(`/sessions/${sessionId}/release-to-ai`)
+    return response.data
   }
-} 
+}

@@ -214,6 +214,17 @@ export function useWidgetSocket() {
             }
         })
 
+        socket.on('handle_released_to_ai', (data: { session_id: string }) => {
+            if (data.session_id !== currentSessionId.value) return
+            humanAgent.value = {}
+            messages.value.push({
+                message: 'You are now connected with our AI assistant.',
+                message_type: 'system',
+                created_at: new Date().toISOString(),
+                session_id: data.session_id
+            })
+        })
+
         socket.on('session_initialized', (data) => {
             // Capture session_id immediately upon connection
             if (data.session_id) {

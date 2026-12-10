@@ -359,6 +359,31 @@ class SessionToAgentRepository:
             self.db.rollback()
             return False
 
+    def release_session_to_ai(self, session_id: str) -> bool:
+        """Hand an open, human-owned conversation back to its existing AI agent."""
+        try:
+            updated = self.db.query(SessionToAgent).filter(
+                SessionToAgent.session_id == UUID(str(session_id)),
+                SessionToAgent.status == SessionStatus.OPEN,
+                SessionToAgent.user_id.isnot(None),
+                SessionToAgent.agent_id.isnot(None),
+            ).update({
+                SessionToAgent.user_id: None,
+                SessionToAgent.group_id: None,
+                SessionToAgent.transfer_reason: None,
+                SessionToAgent.transfer_description: None,
+                SessionToAgent.updated_at: datetime.utcnow(),
+            }, synchronize_session='fetch')
+            if not updated:
+                self.db.rollback()
+                return False
+            self.db.commit()
+            return True
+        except Exception:
+            self.db.rollback()
+            logger.exception("Could not release session to AI")
+            return False
+
     def update_workflow_state(self, session_id: UUID | str, current_node_id: Optional[UUID], workflow_state: dict) -> bool:
         """Update workflow state and current node for a session"""
         try:

@@ -25,6 +25,8 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from sqlalchemy.orm import Session
 from app.core.logger import get_logger
 from app.models.user import User
+from app.models.agent import Agent
+from app.models.session_to_agent import SessionStatus
 from app.core.auth import CHAT_MANAGE_PERMISSIONS, get_current_user, has_any_permission
 from app.database import get_db
 from app.services.chat_notifications import notify_chat_assigned
@@ -174,6 +176,65 @@ async def takeover_chat(
             status_code=500,
             detail="Failed to take over chat"
         )
+
+
+@router.post("/{session_id}/release-to-ai", response_model=ChatDetailResponse)
+async def release_chat_to_ai(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return a human-owned chat to its configured AI agent without closing it."""
+    if not has_any_permission(current_user, CHAT_MANAGE_PERMISSIONS):
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    session_repo = SessionToAgentRepository(db)
+    session = session_repo.get_session(session_id) if _is_uuid(session_id) else None
+    if session is None or session.organization_id != current_user.organization_id:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+    permissions = {p.name for p in current_user.role.permissions}
+    if (session.user_id != current_user.id
+            and not {"super_admin", "manage_all_chats"} & permissions):
+        raise HTTPException(status_code=403, detail="Only the assigned teammate can release this chat")
+    if session.status != SessionStatus.OPEN or session.user_id is None:
+        raise HTTPException(status_code=400, detail="Chat is not handled by a teammate")
+    agent = db.query(Agent).filter(
+        Agent.id == session.agent_id,
+        Agent.organization_id == current_user.organization_id,
+        Agent.is_active.is_(True),
+    ).first()
+    if agent is None:
+        raise HTTPException(status_code=400, detail="No active AI agent is assigned to this chat")
+
+    previous_user_id = str(session.user_id)
+    if not session_repo.release_session_to_ai(session_id):
+        raise HTTPException(status_code=409, detail="Chat assignment changed; refresh and try again")
+
+    try:
+        ChatRepository(db).create_message({
+            "message": "AI assistant resumed this conversation.",
+            "message_type": "system",
+            "session_id": session_id,
+            "organization_id": str(session.organization_id),
+            "agent_id": str(session.agent_id),
+            "customer_id": str(session.customer_id),
+            "attributes": {"released_to_ai": True},
+        })
+    except Exception:
+        db.rollback()
+        logger.exception("Released chat, but could not save the handback notice")
+
+    chat = await ChatRepository(db).get_chat_detail(
+        session_id=session_id, org_id=current_user.organization_id)
+    if chat is None:
+        raise HTTPException(status_code=500, detail="Could not reload released chat")
+    try:
+        await sio.emit("handle_released_to_ai", {"session_id": session_id},
+                       room=session_id, namespace="/widget")
+        await sio.emit("room_event", {"type": "released_to_ai", "session_id": session_id},
+                       room=f"user_{previous_user_id}", namespace="/agent")
+    except Exception:
+        logger.exception("Released chat, but could not notify connected clients")
+    return ChatDetailResponse(**chat)
 
 
 @router.post("/{session_id}/reassign", response_model=ChatDetailResponse)
