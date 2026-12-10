@@ -27,18 +27,6 @@ export const isShopifyEmbedded = (): boolean => {
 }
 
 /**
- * Offer the new build rather than forcing it: an agent mid-reply should not
- * have the page reloaded under them. vue-sonner is imported lazily so the
- * registration path stays off the startup critical path.
- */
-/** Whether this document is the operator console. Read from the live location
- *  rather than the router, because this runs before the router is guaranteed to
- *  have resolved a route. */
-function isConsole(): boolean {
-  return window.location.pathname.startsWith('/platform')
-}
-
-/**
  * Take the waiting worker and reload.
  *
  * The explicit window.reload is not redundant: reload() hands SKIP_WAITING to
@@ -46,39 +34,16 @@ function isConsole(): boolean {
  * does not fire reliably once the worker has already claimed this client — the
  * new build gets precached while the open document keeps running the old CSS.
  */
+let updateInProgress = false
 async function applyUpdate(reload: (reloadPage?: boolean) => Promise<void>) {
+  if (updateInProgress) return
+  updateInProgress = true
   try {
     await reload(true)
-  } finally {
     window.location.reload()
-  }
-}
-
-async function promptForUpdate(reload: (reloadPage?: boolean) => Promise<void>) {
-  try {
-    const { toast } = await import('vue-sonner')
-    toast('A new version of Scalemiq mini is available', {
-      description: 'Reload to pick up the latest changes.',
-      duration: Number.POSITIVE_INFINITY,
-      action: {
-        label: 'Reload',
-        onClick: async () => {
-          // reload() hands SKIP_WAITING to the waiting worker, but its own
-          // page-refresh depends on a controllerchange that doesn't fire
-          // reliably when the SW already claimed this client — verified: the
-          // new worker activated and precached the new build while the open
-          // document kept running the old CSS. Reload explicitly so the
-          // document actually picks the new assets up.
-          try {
-            await reload(true)
-          } finally {
-            window.location.reload()
-          }
-        },
-      },
-    })
   } catch (err) {
-    console.error('Failed to show update prompt:', err)
+    updateInProgress = false
+    console.error('Failed to apply app update:', err)
   }
 }
 
@@ -106,16 +71,7 @@ export function setupPWA() {
   const updateSW = registerSW({
     immediate: true,
     onNeedRefresh() {
-      // The prompt exists so an agent is never reloaded mid-reply. The operator
-      // console has no reply to interrupt, and a stale console is actively
-      // misleading — it shows yesterday's plan limits and tenant list as though
-      // they were current. So there the new build is applied straight away and
-      // the prompt is kept for the tenant-facing app.
-      if (isConsole()) {
-        void applyUpdate(updateSW)
-        return
-      }
-      promptForUpdate(updateSW)
+      void applyUpdate(updateSW)
     },
   })
 }

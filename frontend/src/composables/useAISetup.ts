@@ -56,7 +56,7 @@ export function useAISetup() {
       setupConfig.value = {
         provider: config.model_type.toLowerCase(),
         model: config.model_name,
-        apiKey: config.api_key
+        apiKey: ''
       }
       hasExistingConfig.value = true
     } catch (err: unknown) {
@@ -85,6 +85,8 @@ export function useAISetup() {
         model_name: setupConfig.value.model,
         api_key: setupConfig.value.apiKey,
       })
+      setupConfig.value.apiKey = ''
+      hasExistingConfig.value = true
       return true
     } catch (err: unknown) {
       const apiError = (err as { response?: { data?: { detail?: { details?: string; error?: string } } } }).response?.data?.detail;
@@ -104,6 +106,7 @@ export function useAISetup() {
         model_name: setupConfig.value.model,
         api_key: setupConfig.value.apiKey,
       })
+      setupConfig.value.apiKey = ''
       return true
     } catch (err: unknown) {
       const apiError = (err as { response?: { data?: { detail?: { details?: string; error?: string } } } }).response?.data?.detail;

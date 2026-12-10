@@ -20,7 +20,7 @@ import type { AIConfigResponse, AISetupResponse, AIProvider } from '@/types/ai'
 export interface AIConfig {
   model_type: string;
   model_name: string;
-  api_key: string;
+  api_key?: string;
 }
 
 export interface VoiceConfig {
@@ -41,6 +41,16 @@ export const aiService = {
   async getOrganizationConfig(): Promise<AIConfig> {
     const response = await api.get('/ai/config')
     return response.data
+  },
+
+  async revealTextKey(): Promise<string> {
+    const response = await api.post('/ai/config/reveal-key')
+    return response.data.api_key
+  },
+
+  async revealVoiceKey(): Promise<string> {
+    const response = await api.post('/ai/voice-config/reveal-key')
+    return response.data.api_key
   },
 
   async setupAI(config: AIConfig): Promise<void> {

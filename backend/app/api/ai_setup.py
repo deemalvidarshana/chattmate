@@ -15,7 +15,7 @@ limitations under the License.
 """
 
 import traceback
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from app.core import config
 from app.core.logger import get_logger
 from app.database import get_db
@@ -34,7 +34,7 @@ import os
 from app.models.ai_config import AIModelType
 from app.core.model_catalog import is_known_provider, list_providers
 from app.services import platform_ai
-from app.core.security import encrypt_api_key
+from app.core.security import decrypt_api_key, encrypt_api_key
 
 # Try to import enterprise modules
 try:
@@ -342,6 +342,44 @@ async def get_voice_config(
             or (ai_config.model_type == AIModelType.GOOGLE and ai_config.encrypted_api_key)
         ),
     )
+
+
+@router.post("/config/reveal-key")
+async def reveal_text_api_key(
+    response: Response,
+    current_user: User = Depends(require_permissions("manage_ai_config")),
+    db: Session = Depends(get_db),
+):
+    """Reveal a tenant's own text-model key only on an explicit admin request."""
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    ai_config = AIConfigRepository(db).get_active_config(current_user.organization_id)
+    if (not ai_config or ai_config.is_platform_managed
+            or ai_config.model_type == AIModelType.CHATTERMATE
+            or not ai_config.encrypted_api_key):
+        raise HTTPException(status_code=404, detail="No saved model API key found")
+    return {"api_key": decrypt_api_key(ai_config.encrypted_api_key)}
+
+
+@router.post("/voice-config/reveal-key")
+async def reveal_voice_api_key(
+    response: Response,
+    current_user: User = Depends(require_permissions("manage_ai_config")),
+    db: Session = Depends(get_db),
+):
+    """Reveal the voice key without including it in normal config responses."""
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    ai_config = AIConfigRepository(db).get_active_config(current_user.organization_id)
+    if not ai_config:
+        raise HTTPException(status_code=404, detail="No saved voice API key found")
+    voice = (ai_config.settings or {}).get("voice", {})
+    encrypted_key = voice.get("encrypted_api_key")
+    if not encrypted_key and ai_config.model_type == AIModelType.GOOGLE:
+        encrypted_key = ai_config.encrypted_api_key
+    if not encrypted_key:
+        raise HTTPException(status_code=404, detail="No saved voice API key found")
+    return {"api_key": decrypt_api_key(encrypted_key)}
 
 
 @router.put("/voice-config", response_model=VoiceConfigResponse)

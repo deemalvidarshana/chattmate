@@ -16,7 +16,7 @@ limitations under the License.
 
 <script setup lang="ts">
 import { useAISetup } from '@/composables/useAISetup'
-import { computed, ref, watch, onMounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { useEnterpriseFeatures } from '@/composables/useEnterpriseFeatures'
 import { useSubscriptionStorage } from '@/utils/storage'
 import { aiService } from '@/services/ai'
@@ -76,6 +76,60 @@ const activeTab = ref(hasEnterpriseModule ? 'chattermate' : 'custom')
 const voiceConfig = ref({ enabled: false, model_name: 'gemini-3.8-live', voice_name: 'Aoede', api_key: '', has_api_key: false })
 const voiceSaving = ref(false)
 const voiceMessage = ref('')
+const showTextKey = ref(false)
+const showVoiceKey = ref(false)
+const revealedTextKey = ref('')
+const revealedVoiceKey = ref('')
+const revealingTextKey = ref(false)
+const revealingVoiceKey = ref(false)
+const textKeyMessage = ref('')
+
+const toggleTextKey = async () => {
+  if (showTextKey.value) {
+    showTextKey.value = false
+    revealedTextKey.value = ''
+    return
+  }
+  textKeyMessage.value = ''
+  if (!setupConfig.value.apiKey && hasExistingConfig.value) {
+    revealingTextKey.value = true
+    try {
+      revealedTextKey.value = await aiService.revealTextKey()
+    } catch (err: any) {
+      textKeyMessage.value = err?.response?.data?.detail || 'Could not show the saved API key.'
+      return
+    } finally {
+      revealingTextKey.value = false
+    }
+  }
+  showTextKey.value = true
+}
+
+const toggleVoiceKey = async () => {
+  if (showVoiceKey.value) {
+    showVoiceKey.value = false
+    revealedVoiceKey.value = ''
+    return
+  }
+  voiceMessage.value = ''
+  if (!voiceConfig.value.api_key && voiceConfig.value.has_api_key) {
+    revealingVoiceKey.value = true
+    try {
+      revealedVoiceKey.value = await aiService.revealVoiceKey()
+    } catch (err: any) {
+      voiceMessage.value = err?.response?.data?.detail || 'Could not show the saved voice key.'
+      return
+    } finally {
+      revealingVoiceKey.value = false
+    }
+  }
+  showVoiceKey.value = true
+}
+
+onUnmounted(() => {
+  revealedTextKey.value = ''
+  revealedVoiceKey.value = ''
+})
 
 // Watch for existing configuration changes to set the correct tab
 watch([hasExistingConfig, setupConfig], ([hasConfig, config]) => {
@@ -277,6 +331,8 @@ const rateLimitText = computed(() => {
 // saved model is preserved.
 let providerInitialized = false
 watch(() => setupConfig.value.provider, () => {
+  showTextKey.value = false
+  revealedTextKey.value = ''
   if (!providerInitialized) {
     providerInitialized = true
     return
@@ -287,6 +343,10 @@ watch(() => setupConfig.value.provider, () => {
 
 const selectTab = (tab: 'chattermate' | 'custom' | 'voice') => {
   if (tab === 'chattermate' && !hasEnterpriseModule) return
+  showTextKey.value = false
+  showVoiceKey.value = false
+  revealedTextKey.value = ''
+  revealedVoiceKey.value = ''
   // Allow clicking on custom tab even when locked to show upgrade option
   activeTab.value = tab
 }
@@ -333,6 +393,8 @@ const saveVoiceConfig = async () => {
   try {
     const saved = await aiService.updateVoiceConfig(voiceConfig.value)
     voiceConfig.value = { ...saved, api_key: '', has_api_key: saved.has_api_key ?? false }
+    showVoiceKey.value = false
+    revealedVoiceKey.value = ''
     voiceMessage.value = 'Web voice calling configuration saved.'
   } catch (err: any) {
     voiceMessage.value = err?.response?.data?.detail || 'Could not save voice calling configuration.'
@@ -351,6 +413,8 @@ const handleSubmit = async () => {
     }
     
     if (success) {
+      showTextKey.value = false
+      revealedTextKey.value = ''
       emit('ai-setup-complete')
     }
   } catch (error) {
@@ -674,14 +738,26 @@ const chatterMateButtonText = computed(() => {
 
                 <div v-if="showApiKey" class="form-group">
                   <label for="apiKey">API Key</label>
-                  <input
-                    id="apiKey"
-                    type="password"
-                    v-model="setupConfig.apiKey"
-                    :required="showApiKey"
-                    placeholder="sk-..."
-                    class="form-control form-control-mono"
-                  />
+                  <div class="key-input-wrap">
+                    <input v-if="showTextKey && revealedTextKey"
+                      id="apiKey" :value="revealedTextKey" type="text" readonly
+                      autocomplete="off" spellcheck="false"
+                      class="form-control form-control-mono" />
+                    <input v-else
+                      id="apiKey" v-model="setupConfig.apiKey"
+                      :type="showTextKey ? 'text' : 'password'"
+                      :required="showApiKey && !hasExistingConfig"
+                      :placeholder="hasExistingConfig ? 'Saved securely — enter a new key to replace it' : 'Enter API key'"
+                      autocomplete="off" spellcheck="false"
+                      class="form-control form-control-mono" />
+                    <button type="button" class="key-visibility-btn"
+                      :disabled="revealingTextKey" :aria-label="showTextKey ? 'Hide model API key' : 'Show model API key'"
+                      @click="toggleTextKey">
+                      <svg v-if="showTextKey" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c5 0 9 3.2 11 7a15 15 0 0 1-3.1 4.1"/><path d="M6.2 6.2A15 15 0 0 0 1 12c2 3.8 6 7 11 7 1.8 0 3.4-.4 4.9-1.2"/><path d="M10 10a3 3 0 0 0 4 4"/></svg>
+                      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                  </div>
+                  <p v-if="textKeyMessage" class="key-error" role="alert">{{ textKeyMessage }}</p>
                   <p class="key-hint">
                     Your API key will be encrypted and stored securely.<template v-if="selectedProvider?.api_key_url">&nbsp;&nbsp;<a
                       :href="selectedProvider.api_key_url"
@@ -717,14 +793,25 @@ const chatterMateButtonText = computed(() => {
 
               <div class="form-group">
                 <label for="voiceApiKey">Gemini API key</label>
-                <input
-                  id="voiceApiKey"
-                  v-model="voiceConfig.api_key"
-                  type="password"
-                  class="form-control form-control-mono"
-                  :required="voiceConfig.enabled && !voiceConfig.has_api_key"
-                  :placeholder="voiceConfig.has_api_key ? 'Saved securely — enter a new key to replace it' : 'Enter your Google Gemini API key'"
-                />
+                <div class="key-input-wrap">
+                  <input v-if="showVoiceKey && revealedVoiceKey"
+                    id="voiceApiKey" :value="revealedVoiceKey" type="text" readonly
+                    autocomplete="off" spellcheck="false"
+                    class="form-control form-control-mono" />
+                  <input v-else
+                    id="voiceApiKey" v-model="voiceConfig.api_key"
+                    :type="showVoiceKey ? 'text' : 'password'"
+                    class="form-control form-control-mono"
+                    :required="voiceConfig.enabled && !voiceConfig.has_api_key"
+                    :placeholder="voiceConfig.has_api_key ? 'Saved securely — enter a new key to replace it' : 'Enter your Google Gemini API key'"
+                    autocomplete="off" spellcheck="false" />
+                  <button type="button" class="key-visibility-btn"
+                    :disabled="revealingVoiceKey" :aria-label="showVoiceKey ? 'Hide voice API key' : 'Show voice API key'"
+                    @click="toggleVoiceKey">
+                    <svg v-if="showVoiceKey" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c5 0 9 3.2 11 7a15 15 0 0 1-3.1 4.1"/><path d="M6.2 6.2A15 15 0 0 0 1 12c2 3.8 6 7 11 7 1.8 0 3.4-.4 4.9-1.2"/><path d="M10 10a3 3 0 0 0 4 4"/></svg>
+                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
                 <p class="key-hint">
                   Stored encrypted and used only by the server for voice calls. Your existing OpenAI or other text model stays unchanged.
                   &nbsp;&nbsp;<a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="key-help-link">Get a Google Gemini API key ↗</a>
@@ -958,6 +1045,36 @@ const chatterMateButtonText = computed(() => {
 .form-control-mono {
   font-family: var(--font-mono);
 }
+
+.key-input-wrap {
+  position: relative;
+}
+
+.key-input-wrap .form-control {
+  padding-right: 52px;
+}
+
+.key-visibility-btn {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.key-visibility-btn:hover { color: var(--text); background: var(--o08); }
+.key-visibility-btn:focus-visible { outline: 2px solid var(--accent-ink); }
+.key-visibility-btn:disabled { cursor: wait; opacity: .5; }
+.key-visibility-btn svg { width: 20px; height: 20px; }
+.key-error { color: var(--error-color); font-size: 12px; margin: 7px 0 0; }
 
 .custom-model-input {
   margin-top: 8px;

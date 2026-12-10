@@ -377,6 +377,47 @@ def test_get_ai_config_not_found(client, db, test_user):
     assert response.status_code == 404
     assert response.json()["detail"] == "No active AI configuration found"
 
+
+def test_reveal_saved_text_key_only_on_request(client, test_ai_config):
+    with patch('app.api.ai_setup.decrypt_api_key', return_value='saved-model-secret') as decrypt:
+        normal = client.get('/api/ai/config')
+        assert normal.status_code == 200
+        assert 'api_key' not in normal.json()
+
+        revealed = client.post('/api/ai/config/reveal-key')
+        assert revealed.status_code == 200
+        assert revealed.json() == {'api_key': 'saved-model-secret'}
+        assert revealed.headers['cache-control'] == 'no-store, private'
+        decrypt.assert_called_once_with(test_ai_config.encrypted_api_key)
+
+
+def test_platform_model_key_cannot_be_revealed(client, db, test_ai_config):
+    test_ai_config.is_platform_managed = True
+    db.commit()
+    response = client.post('/api/ai/config/reveal-key')
+    assert response.status_code == 404
+
+
+def test_reveal_saved_voice_key(client, db, test_ai_config):
+    test_ai_config.settings = {'voice': {'encrypted_api_key': 'encrypted-voice-secret'}}
+    db.commit()
+    with patch('app.api.ai_setup.decrypt_api_key', return_value='saved-voice-secret') as decrypt:
+        response = client.post('/api/ai/voice-config/reveal-key')
+        assert response.status_code == 200
+        assert response.json() == {'api_key': 'saved-voice-secret'}
+        assert response.headers['cache-control'] == 'no-store, private'
+        decrypt.assert_called_once_with('encrypted-voice-secret')
+
+
+def test_view_only_user_cannot_reveal_keys(client, db, test_user, test_ai_config):
+    test_user.role.permissions = [
+        permission for permission in test_user.role.permissions
+        if permission.name != 'manage_ai_config'
+    ]
+    db.commit()
+    assert client.post('/api/ai/config/reveal-key').status_code == 403
+    assert client.post('/api/ai/voice-config/reveal-key').status_code == 403
+
 def test_get_ai_config_exception(client, db, test_user):
     """Test getting AI config with database exception"""
     with patch('app.repositories.ai_config.AIConfigRepository.get_active_config') as mock_get:
@@ -599,4 +640,4 @@ def test_setup_ai_unsupported_model_type(client, db, test_user):
         # Should fail validation because CHATTERMATE with non-"chattermate" model name is invalid
         assert response.status_code == 400
         data = response.json()
-        assert "error" in data["detail"] 
+        assert "error" in data["detail"]
