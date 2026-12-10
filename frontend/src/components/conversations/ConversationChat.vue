@@ -29,6 +29,7 @@ import FileUpload from '@/components/common/FileUpload.vue'
 import { userService } from '@/services/user'
 import ChannelBadge from '@/components/common/ChannelBadge.vue'
 import WhatsAppTemplatePicker from '@/components/conversations/WhatsAppTemplatePicker.vue'
+import WhatsAppMediaAttachment from '@/components/conversations/WhatsAppMediaAttachment.vue'
 const PdfAttachmentPreview = defineAsyncComponent(() => import('./PdfAttachmentPreview.vue'))
 import { marked } from 'marked'
 import { sanitizeHtml } from '@/utils/sanitize'
@@ -102,6 +103,11 @@ const previewAttachment = ref<PreviewAttachment | null>(null)
 const previewUrl = computed(() => getDownloadUrl(previewAttachment.value?.file_url))
 const canPreviewAttachment = (contentType: string) =>
   contentType === 'application/pdf' || /^(image|audio|video)\//.test(contentType)
+const isWhatsAppMedia = (contentType: string) =>
+  contentType === 'application/pdf' || /^(image|audio)\//.test(contentType)
+const isWhatsAppMediaPlaceholder = (text: string | undefined) =>
+  currentChat.value.channel === 'whatsapp' &&
+  /^\[WhatsApp (document|image|audio|voice|attachment)\]$/i.test((text || '').trim())
 const openAttachment = (attachment: PreviewAttachment) => {
   previewAttachment.value = attachment
 }
@@ -317,7 +323,8 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
           v-for="(message, idx) in formattedMessages" 
           :key="idx"
           class="message"
-          :class="message.message_type === 'agent' ? 'agent' : ((message.message_type === 'bot' || message.message_type === 'product') ? 'bot' : 'user')"
+          :class="[message.message_type === 'agent' ? 'agent' : ((message.message_type === 'bot' || message.message_type === 'product') ? 'bot' : 'user'),
+            { 'whatsapp-media-message': currentChat.channel === 'whatsapp' && message.attachments?.length }]"
         >
           <div class="message-content">
             <div class="message-bubble">
@@ -355,17 +362,28 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
               </template>
               <!-- Regular message with markdown -->
               <template v-else>
-                <div v-html="renderMarkdown(message.message || '')"></div>
+                <div v-if="!message.attachments?.length || !isWhatsAppMediaPlaceholder(message.message)"
+                  v-html="renderMarkdown(message.message || '')"></div>
                 
                 <!-- Display attachments if present -->
-                <div v-if="message.attachments && message.attachments.length > 0" class="message-attachments">
+                <div v-if="message.attachments && message.attachments.length > 0" class="message-attachments"
+                  :class="{ 'whatsapp-media-attachments': isWhatsAppMediaPlaceholder(message.message) }">
                   <div 
                     v-for="attachment in message.attachments" 
                     :key="attachment.id"
                     class="attachment-item"
                   >
-                    <!-- Image attachment - render as image -->
-                    <template v-if="isImageAttachment(attachment.content_type)">
+                    <WhatsAppMediaAttachment
+                      v-if="currentChat.channel === 'whatsapp' && isWhatsAppMedia(attachment.content_type)"
+                      :filename="attachment.filename"
+                      :content-type="attachment.content_type"
+                      :file-size="attachment.file_size"
+                      :preview-url="getDownloadUrl(attachment.file_url)"
+                      :download-url="downloadUrl(attachment.file_url)"
+                      @open="openAttachment(attachment)"
+                    />
+                    <!-- Keep the original attachment layout for other channels. -->
+                    <template v-else-if="isImageAttachment(attachment.content_type)">
                       <div class="attachment-image-container">
                         <img 
                           :src="getImageUrl(attachment.file_url)" 
@@ -524,7 +542,11 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
     <Teleport to="body">
       <div v-if="previewAttachment" class="attachment-preview-backdrop"
         role="presentation" @click.self="previewAttachment = null">
-        <section class="attachment-preview" role="dialog" aria-modal="true"
+        <section class="attachment-preview" :class="{
+          'whatsapp-preview': currentChat.channel === 'whatsapp',
+          'voice-preview': currentChat.channel === 'whatsapp' && previewAttachment.content_type.startsWith('audio/')
+        }"
+          role="dialog" aria-modal="true"
           :aria-label="`Preview ${previewAttachment.filename}`">
           <header class="attachment-preview-header">
             <span class="attachment-preview-name">{{ previewAttachment.filename }}</span>
@@ -539,6 +561,15 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
             :url="previewUrl" />
           <video v-else-if="previewAttachment.content_type.startsWith('video/')"
             :src="previewUrl" controls class="attachment-preview-video" />
+          <WhatsAppMediaAttachment
+            v-else-if="currentChat.channel === 'whatsapp' && previewAttachment.content_type.startsWith('audio/')"
+            :filename="previewAttachment.filename"
+            :content-type="previewAttachment.content_type"
+            :file-size="0"
+            :preview-url="previewUrl"
+            :download-url="downloadUrl(previewAttachment.file_url)"
+            expanded
+          />
           <audio v-else-if="previewAttachment.content_type.startsWith('audio/')"
             :src="previewUrl" controls class="attachment-preview-audio" />
         </section>
@@ -727,6 +758,9 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
   display: flex;
   margin-bottom: 12px;
 }
+
+.message.whatsapp-media-message { max-width: min(88%, 380px); }
+.message.whatsapp-media-message .message-bubble { padding: 7px; }
 
 .message-content {
   display: flex;
@@ -1252,6 +1286,8 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
   gap: 6px;
 }
 
+.message-attachments.whatsapp-media-attachments { margin-top: 0; }
+
 .attachment-item {
   display: flex;
   align-items: center;
@@ -1296,6 +1332,13 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
   border-radius: 12px;
   overflow: hidden;
 }
+
+.attachment-preview.whatsapp-preview { background: #111b20; color: #f7f9fa; }
+.attachment-preview.voice-preview { width: min(600px, 100%); height: 190px; }
+.whatsapp-preview .attachment-preview-header { background: #202c33; border-color: #34424a; }
+.whatsapp-preview .attachment-preview-actions a { color: var(--accent-solid); }
+.whatsapp-preview :deep(.pdf-preview),
+.whatsapp-preview :deep(.pdf-page) { background: #111b20; }
 
 .attachment-preview-header {
   display: flex;
