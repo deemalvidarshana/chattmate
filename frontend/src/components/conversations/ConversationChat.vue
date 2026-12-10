@@ -15,7 +15,7 @@ limitations under the License.
 -->
 
 <script setup lang="ts">
-import { onMounted, watch, nextTick, ref, computed, onBeforeUnmount } from 'vue'
+import { onMounted, watch, nextTick, ref, computed, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import type { ChatDetail } from '@/types/chat'
 import { useConversationChat } from '@/composables/useConversationChat'
 import { useConversationFiles } from '@/composables/useConversationFiles'
@@ -29,6 +29,7 @@ import FileUpload from '@/components/common/FileUpload.vue'
 import { userService } from '@/services/user'
 import ChannelBadge from '@/components/common/ChannelBadge.vue'
 import WhatsAppTemplatePicker from '@/components/conversations/WhatsAppTemplatePicker.vue'
+const PdfAttachmentPreview = defineAsyncComponent(() => import('./PdfAttachmentPreview.vue'))
 import { marked } from 'marked'
 import { sanitizeHtml } from '@/utils/sanitize'
 import type { Renderer } from 'marked'
@@ -534,8 +535,8 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
           </header>
           <img v-if="previewAttachment.content_type.startsWith('image/')"
             :src="previewUrl" :alt="previewAttachment.filename" class="attachment-preview-image" />
-          <iframe v-else-if="previewAttachment.content_type === 'application/pdf'"
-            :src="previewUrl" :title="previewAttachment.filename" class="attachment-preview-document" />
+          <PdfAttachmentPreview v-else-if="previewAttachment.content_type === 'application/pdf'"
+            :url="previewUrl" />
           <video v-else-if="previewAttachment.content_type.startsWith('video/')"
             :src="previewUrl" controls class="attachment-preview-video" />
           <audio v-else-if="previewAttachment.content_type.startsWith('audio/')"
