@@ -96,6 +96,21 @@ const {
   getImageUrl
 } = useConversationFiles(currentChat, newMessage, canSendMessage, scrollToBottom)
 
+type PreviewAttachment = { filename: string; content_type: string; file_url: string }
+const previewAttachment = ref<PreviewAttachment | null>(null)
+const previewUrl = computed(() => getDownloadUrl(previewAttachment.value?.file_url))
+const canPreviewAttachment = (contentType: string) =>
+  contentType === 'application/pdf' || /^(image|audio|video)\//.test(contentType)
+const openAttachment = (attachment: PreviewAttachment) => {
+  previewAttachment.value = attachment
+}
+const downloadUrl = (fileUrl: string) => {
+  const url = getDownloadUrl(fileUrl)
+  return url.includes('/files/channel-media/')
+    ? `${url}${url.includes('?') ? '&' : '?'}download=1`
+    : url
+}
+
 // Add Jira ticket functionality
 const {
   jiraConnected,
@@ -355,11 +370,15 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
                           :src="getImageUrl(attachment.file_url)" 
                           :alt="attachment.filename"
                           class="attachment-image"
+                          role="button"
+                          tabindex="0"
+                          @click="openAttachment(attachment)"
+                          @keydown.enter="openAttachment(attachment)"
+                          @keydown.space.prevent="openAttachment(attachment)"
                         />
                         <div class="attachment-image-info">
                           <a 
-                            :href="getDownloadUrl(attachment.file_url)" 
-                            target="_blank"
+                            :href="downloadUrl(attachment.file_url)" 
                             class="attachment-link"
                           >
                             <font-awesome-icon icon="fa-solid fa-download" />
@@ -369,13 +388,18 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
                         </div>
                       </div>
                     </template>
-                    <!-- Other file types - render as download link -->
+                    <!-- Preview supported files in the inbox; download others. -->
                     <template v-else>
-                      <a 
-                        :href="getDownloadUrl(attachment.file_url)" 
-                        target="_blank"
+                      <button v-if="canPreviewAttachment(attachment.content_type)"
+                        type="button"
                         class="attachment-link"
+                        @click="openAttachment(attachment)"
                       >
+                        <font-awesome-icon icon="fa-solid fa-paperclip" />
+                        {{ attachment.filename }}
+                        <span class="attachment-size">({{ formatFileSize(attachment.file_size) }})</span>
+                      </button>
+                      <a v-else :href="downloadUrl(attachment.file_url)" class="attachment-link">
                         <font-awesome-icon icon="fa-solid fa-paperclip" />
                         {{ attachment.filename }}
                         <span class="attachment-size">({{ formatFileSize(attachment.file_size) }})</span>
@@ -496,6 +520,29 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
       @close="showTemplatePicker = false"
       @sent="handleTemplateSent"
     />
+    <Teleport to="body">
+      <div v-if="previewAttachment" class="attachment-preview-backdrop"
+        role="presentation" @click.self="previewAttachment = null">
+        <section class="attachment-preview" role="dialog" aria-modal="true"
+          :aria-label="`Preview ${previewAttachment.filename}`">
+          <header class="attachment-preview-header">
+            <span class="attachment-preview-name">{{ previewAttachment.filename }}</span>
+            <div class="attachment-preview-actions">
+              <a :href="downloadUrl(previewAttachment.file_url)" aria-label="Download file">Download</a>
+              <button type="button" aria-label="Close preview" @click="previewAttachment = null">×</button>
+            </div>
+          </header>
+          <img v-if="previewAttachment.content_type.startsWith('image/')"
+            :src="previewUrl" :alt="previewAttachment.filename" class="attachment-preview-image" />
+          <iframe v-else-if="previewAttachment.content_type === 'application/pdf'"
+            :src="previewUrl" :title="previewAttachment.filename" class="attachment-preview-document" />
+          <video v-else-if="previewAttachment.content_type.startsWith('video/')"
+            :src="previewUrl" controls class="attachment-preview-video" />
+          <audio v-else-if="previewAttachment.content_type.startsWith('audio/')"
+            :src="previewUrl" controls class="attachment-preview-audio" />
+        </section>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -1223,7 +1270,78 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
   transition: all 0.2s;
   max-width: 100%;
   overflow: hidden;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
 }
+
+.attachment-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.75);
+}
+
+.attachment-preview {
+  display: flex;
+  flex-direction: column;
+  width: min(900px, 100%);
+  height: min(850px, 100%);
+  background: var(--bg2);
+  color: var(--text-primary);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.attachment-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.attachment-preview-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.attachment-preview-actions a { color: var(--primary-color); }
+.attachment-preview-actions button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 28px;
+  cursor: pointer;
+}
+
+.attachment-preview-image,
+.attachment-preview-video {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.attachment-preview-document {
+  width: 100%;
+  flex: 1;
+  border: 0;
+}
+
+.attachment-preview-audio { margin: auto; max-width: calc(100% - 32px); }
 
 .attachment-link:hover {
   background: var(--background-mute);

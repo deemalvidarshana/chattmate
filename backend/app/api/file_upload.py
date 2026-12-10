@@ -38,7 +38,7 @@ router = APIRouter()
 
 
 @router.get("/channel-media/{attachment_id}")
-async def get_channel_media(attachment_id: int, token: str,
+async def get_channel_media(attachment_id: int, token: str, download: bool = False,
                             db: Session = Depends(get_db)):
     """Serve private local channel media using a one-hour signed inbox link."""
     from fastapi.responses import FileResponse
@@ -56,11 +56,12 @@ async def get_channel_media(attachment_id: int, token: str,
     path = Path(attachment.file_url).resolve()
     if not path.is_relative_to(root / str(attachment.organization_id)) or not path.is_file():
         raise HTTPException(status_code=404, detail="File not found")
-    inline = attachment.content_type.startswith(("image/", "audio/", "video/"))
+    inline = attachment.content_type == "application/pdf" or attachment.content_type.startswith(
+        ("image/", "audio/", "video/"))
     return FileResponse(
         path, media_type=attachment.content_type,
         filename=attachment.filename,
-        content_disposition_type="inline" if inline else "attachment",
+        content_disposition_type="attachment" if download or not inline else "inline",
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
 

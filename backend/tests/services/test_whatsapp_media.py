@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException
 from app.channels import get_adapter
 from app.core.config import settings
 from app.main import PublicUploads
+from app.api.file_upload import get_channel_media
 from app.services import whatsapp_media
 from app.services.channel_media_links import channel_media_link
 
@@ -60,3 +61,24 @@ def test_local_media_link_is_short_lived():
     link = channel_media_link(42)
     token = link.split("?token=", 1)[1]
     assert jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])["attachment_id"] == 42
+
+
+@pytest.mark.asyncio
+async def test_pdf_opens_inline_and_can_be_downloaded(monkeypatch, tmp_path):
+    org_id = uuid4()
+    media_path = tmp_path / "uploads" / "_private_channel_media" / str(org_id) / "invoice.pdf"
+    media_path.parent.mkdir(parents=True)
+    media_path.write_bytes(b"%PDF-1.7")
+    monkeypatch.chdir(tmp_path)
+    attachment = SimpleNamespace(
+        id=42, organization_id=org_id,
+        file_url=f"uploads/_private_channel_media/{org_id}/invoice.pdf",
+        content_type="application/pdf", filename="invoice.pdf",
+    )
+    db = MagicMock()
+    db.query.return_value.filter.return_value.first.return_value = attachment
+    token = channel_media_link(42).split("?token=", 1)[1]
+    inline = await get_channel_media(42, token, db=db)
+    download = await get_channel_media(42, token, download=True, db=db)
+    assert inline.headers["content-disposition"].startswith("inline;")
+    assert download.headers["content-disposition"].startswith("attachment;")
