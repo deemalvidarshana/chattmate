@@ -799,18 +799,12 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
   border-radius: 4px 15px 15px 15px;
 }
 
-/* AI bubble — teal tint, sharp top-right */
-.message.bot .message-bubble {
+/* Outbound AI and human messages share the same appearance. */
+.message.bot .message-bubble,
+.message.agent .message-bubble {
   background: var(--bubble-ai-bg);
   border: 1px solid var(--bubble-ai-border);
   color: var(--bubble-ai-fg);
-  border-radius: 15px 15px 4px 15px;
-}
-
-/* Human agent bubble — lime, sharp top-right */
-.message.agent .message-bubble {
-  background: var(--bubble-agent-bg);
-  color: var(--bubble-agent-fg);
   border-radius: 15px 15px 4px 15px;
 }
 
@@ -830,12 +824,9 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
 }
 
 .message.user .message-time,
-.message.bot .message-time {
-  color: var(--muted);
-}
-
+.message.bot .message-time,
 .message.agent .message-time {
-  color: color-mix(in srgb, var(--on-accent) 55%, transparent);
+  color: var(--muted);
 }
 
 .delivery-failed {
@@ -844,12 +835,6 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
   margin-top: 2px;
   display: block;
   text-align: right;
-}
-
-/* The agent bubble is accent-filled: lift --c-danger toward the bubble's own
-   foreground for contrast while keeping it readably red, not just a timestamp */
-.message.agent .delivery-failed {
-  color: color-mix(in srgb, var(--c-danger) 65%, var(--on-accent));
 }
 
 .window-closed-notice {
@@ -1264,19 +1249,6 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
   /* Always underlined: colour alone is not a reliable link affordance, and it
      keeps links findable on the accent-filled bubbles below. */
   text-decoration: underline;
-}
-
-/* The human-agent bubble is filled with --accent-ink, and --primary-color IS
-   --accent-ink in both themes — so a link inherited the bubble's own
-   background colour and rendered invisible. Links there take the bubble's
-   foreground instead. */
-.message.agent .message-bubble :deep(a) {
-  color: var(--bubble-agent-fg);
-  text-decoration: underline;
-}
-
-.message.agent .message-bubble :deep(a:hover) {
-  opacity: 0.8;
 }
 
 /* Attachment styles */
