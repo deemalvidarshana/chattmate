@@ -368,9 +368,18 @@ def _get_or_create_session(db: Session, account: ChannelAccount, inbound: Inboun
     session_repo = SessionToAgentRepository(db)
 
     conversation = conv_repo.get_active(account.id, inbound.external_conversation_id)
+    if conversation is None:
+        # An inactive channel chat remains the same inbox thread when its
+        # customer writes again. The 24-hour Meta delivery window is tracked
+        # separately by last_inbound_at and does not require a new session.
+        conversation = conv_repo.get_latest(account.id, inbound.external_conversation_id)
     if conversation is not None:
         session_record = session_repo.get_session(conversation.session_id)
         if not _agent_changed(session_record, agent_id):
+            if session_record.status == SessionStatus.CLOSED:
+                if not session_repo.reopen_closed_session(conversation.session_id):
+                    raise RuntimeError(f"Could not reopen channel session {conversation.session_id}")
+                session_record = session_repo.get_session(conversation.session_id)
             conv_repo.touch_inbound(conversation)
             return session_record, conversation, False
         # Retire the thread so the newly configured agent starts clean. Closing

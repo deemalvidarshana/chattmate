@@ -250,6 +250,9 @@ class SessionToAgentRepository:
             
             if session.status == SessionStatus.CLOSED:
                 session.status = SessionStatus.OPEN
+                session.closed_at = None
+                session.end_chat_reason = None
+                session.end_chat_description = None
                 self.db.commit()
                 return True
             return False  # Session was not closed

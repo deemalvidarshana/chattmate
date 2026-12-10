@@ -548,6 +548,7 @@ class TestSessionManagement:
 
         reopened_session = session_repo.get_session(test_session.session_id)
         assert reopened_session.status == SessionStatus.OPEN
+        assert reopened_session.closed_at is None
 
     def test_reopen_open_session(self, session_repo, test_session):
         """Test reopening an already open session"""

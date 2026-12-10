@@ -31,6 +31,7 @@ from app.repositories.channels import (
 )
 from app.repositories.agent import AgentRepository
 from app.repositories.chat import ChatRepository
+from app.repositories.session_to_agent import SessionToAgentRepository
 from app.services import channel_chat
 from app.services.channel_chat import process_channel_message
 from app.services.message_delivery import DeliveryResult
@@ -223,6 +224,29 @@ async def test_reuses_open_session_for_same_conversation(db, routed_account, use
         await process_channel_message(routed_account.id, make_inbound("first"))
         await process_channel_message(routed_account.id, make_inbound("second"))
 
+    assert db.query(ChannelConversation).count() == 1
+
+
+@pytest.mark.parametrize("channel", ["whatsapp", "messenger", "instagram", "telegram"])
+def test_reopens_closed_channel_thread_without_splitting_history(
+    db, routed_account, test_agent, test_customer, test_organization, channel,
+):
+    routed_account.channel_type = channel
+    db.commit()
+    args = (db, routed_account, make_inbound(), test_agent.id,
+            str(test_customer.id), str(test_organization.id))
+    first_session, first_conversation, is_new = channel_chat._get_or_create_session(*args)
+    assert is_new
+    repo = SessionToAgentRepository(db)
+    assert repo.close_session(first_session.session_id)
+
+    reopened_session, reopened_conversation, is_new = channel_chat._get_or_create_session(*args)
+
+    assert not is_new
+    assert reopened_session.session_id == first_session.session_id
+    assert reopened_conversation.id == first_conversation.id
+    assert reopened_session.status == SessionStatus.OPEN
+    assert reopened_session.closed_at is None
     assert db.query(ChannelConversation).count() == 1
 
 

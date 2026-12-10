@@ -11,10 +11,29 @@ const pageNumber = ref(1)
 const pageCount = ref(0)
 const loading = ref(true)
 const error = ref('')
+const nativePreviewUrl = ref('')
 let document: PDFDocumentProxy | null = null
 let loadingTask: ReturnType<typeof getDocument> | null = null
 let renderTask: ReturnType<Awaited<ReturnType<PDFDocumentProxy['getPage']>>['render']> | null = null
+let pdfBytes: Uint8Array | null = null
 let generation = 0
+
+function clearNativePreview() {
+  if (nativePreviewUrl.value) URL.revokeObjectURL(nativePreviewUrl.value)
+  nativePreviewUrl.value = ''
+}
+
+function showNativePreview() {
+  if (!pdfBytes) {
+    error.value = 'Could not preview this PDF. Use Download to open it.'
+  } else {
+    // Chrome's built-in PDF viewer is a useful fallback when PDF.js cannot
+    // start its worker or render a PDF that the browser can otherwise open.
+    clearNativePreview()
+    nativePreviewUrl.value = URL.createObjectURL(new Blob([pdfBytes], { type: 'application/pdf' }))
+  }
+  loading.value = false
+}
 
 async function renderPage() {
   if (!document || !canvas.value) return
@@ -36,8 +55,7 @@ async function renderPage() {
     if (current === generation) loading.value = false
   } catch (cause) {
     if (current === generation && !(cause instanceof Error && cause.name === 'RenderingCancelledException')) {
-      error.value = 'Could not preview this PDF. Use Download to open it.'
-      loading.value = false
+      showNativePreview()
     }
   }
 }
@@ -46,13 +64,23 @@ async function loadDocument() {
   ++generation
   await loadingTask?.destroy()
   document = null
+  pdfBytes = null
+  clearNativePreview()
   pageNumber.value = 1
   pageCount.value = 0
   loading.value = true
   error.value = ''
   const current = generation
   try {
-    loadingTask = getDocument({ url: props.url, isEvalSupported: false })
+    const response = await fetch(props.url)
+    if (!response.ok) throw new Error(`PDF request failed: ${response.status}`)
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    if (current !== generation) return
+    if (new TextDecoder().decode(bytes.subarray(0, 5)) !== '%PDF-') {
+      throw new Error('The file is not a PDF')
+    }
+    pdfBytes = bytes
+    loadingTask = getDocument({ data: bytes.slice(), isEvalSupported: false })
     const loaded = await loadingTask.promise
     if (current !== generation) return
     document = loaded
@@ -61,8 +89,7 @@ async function loadDocument() {
     await renderPage()
   } catch {
     if (current === generation) {
-      error.value = 'Could not preview this PDF. Use Download to open it.'
-      loading.value = false
+      showNativePreview()
     }
   }
 }
@@ -79,12 +106,13 @@ onBeforeUnmount(() => {
   ++generation
   renderTask?.cancel()
   void loadingTask?.destroy()
+  clearNativePreview()
 })
 </script>
 
 <template>
   <div class="pdf-preview">
-    <div v-if="pageCount > 1" class="pdf-controls">
+    <div v-if="pageCount > 1 && !nativePreviewUrl" class="pdf-controls">
       <button type="button" :disabled="pageNumber === 1" @click="changePage(-1)">Previous</button>
       <span>Page {{ pageNumber }} of {{ pageCount }}</span>
       <button type="button" :disabled="pageNumber === pageCount" @click="changePage(1)">Next</button>
@@ -92,7 +120,8 @@ onBeforeUnmount(() => {
     <div class="pdf-page">
       <p v-if="loading && !error">Loading PDF…</p>
       <p v-if="error" role="alert">{{ error }}</p>
-      <canvas ref="canvas" :style="{ visibility: loading || error ? 'hidden' : 'visible' }" />
+      <iframe v-if="nativePreviewUrl" :src="nativePreviewUrl" title="PDF preview" class="pdf-native" />
+      <canvas ref="canvas" :style="{ visibility: loading || error || nativePreviewUrl ? 'hidden' : 'visible' }" />
     </div>
   </div>
 </template>
@@ -104,4 +133,5 @@ onBeforeUnmount(() => {
 .pdf-controls button:disabled { opacity: .45; cursor: default; }
 .pdf-page { flex: 1; min-height: 0; overflow: auto; text-align: center; color: #fff; padding: 16px; }
 .pdf-page canvas { display: block; max-width: 100%; height: auto; margin: 0 auto; box-shadow: 0 2px 12px #222; }
+.pdf-native { width: 100%; height: 100%; min-height: 60vh; border: 0; }
 </style>
