@@ -291,3 +291,13 @@ async def test_get_chat_detail_includes_customer_meta_data(chat_repo, db, test_d
         "student_name": "Aarav Krishnan",
         "center_name": "Special Academy U12"
     } 
+
+
+@pytest.mark.asyncio
+async def test_get_chat_detail_includes_customer_phone(chat_repo, db, test_data):
+    test_data["customer"].phone = "+94726993597"
+    db.commit()
+
+    detail = await chat_repo.get_chat_detail(test_data["session_id"], test_data["org_id"])
+
+    assert detail["customer"]["phone"] == "+94726993597"

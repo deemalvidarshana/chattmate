@@ -584,6 +584,7 @@ class ChatRepository:
                 Customer.id.label('customer_id'),
                 Customer.email.label('customer_email'),
                 Customer.full_name.label('customer_full_name'),
+                Customer.phone.label('customer_phone'),
                 Customer.meta_data.label('customer_meta_data'),
                 Agent.id.label('agent_id'),
                 Agent.name.label('agent_name'),
@@ -614,6 +615,7 @@ class ChatRepository:
                 Customer.id,
                 Customer.email,
                 Customer.full_name,
+                Customer.phone,
                 Agent.id,
                 Agent.name,
                 Agent.display_name,
@@ -665,6 +667,7 @@ class ChatRepository:
                 'id': result.customer_id,
                 'email': CustomerRepository.display_email(result.customer_email),
                 'full_name': result.customer_full_name,
+                'phone': result.customer_phone,
                 'meta_data': result.customer_meta_data
             },
             'agent': {

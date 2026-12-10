@@ -285,6 +285,10 @@ const confirmReassign = async () => {
           <span class="label">Email:</span>
           <span class="value">{{ chatInfo.customer.email || 'N/A' }}</span>
         </div>
+        <div class="info-item">
+          <span class="label">Phone:</span>
+          <span class="value">{{ chatInfo.customer.phone || 'N/A' }}</span>
+        </div>
         <div v-for="entry in metaDataEntries" :key="entry.key" class="info-item">
           <span class="label">{{ entry.label }}:</span>
           <span class="value">{{ entry.value }}</span>
