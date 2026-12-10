@@ -132,7 +132,7 @@ def wait_healthy():
 
 
 def deploy(sha):
-    before = verify()
+    started = verify()
     untouched = others()
     releases = STATE / 'releases'
     releases.mkdir(exist_ok=True)
@@ -163,7 +163,14 @@ def deploy(sha):
     run('docker', 'build', '-f', str(source / 'Dockerfile.frontend.prod'), '-t', frontend, str(source))
     verify()
     dest = backup(sha)
-    (dest / 'before.json').write_text(json.dumps({'counts': before['counts'], 'others': untouched}, indent=2))
+    # Image builds can take minutes. Chats may be intentionally deleted while
+    # they build, so compare against a fresh baseline immediately before the
+    # app containers are replaced, after the backup has completed.
+    before = verify()
+    (dest / 'before.json').write_text(json.dumps({
+        'counts': before['counts'], 'started_counts': started['counts'],
+        'others': untouched,
+    }, indent=2))
     previous = {}
     for service in SERVICES:
         previous[service] = {'image': inspect(f'chattermate-{service}-1')['Image']}
@@ -180,8 +187,13 @@ def deploy(sha):
         after = verify()
         if others() != untouched:
             raise RuntimeError('An unrelated service changed during deployment')
-        if any(after['counts'][key] < value for key, value in before['counts'].items()):
-            raise RuntimeError('A protected row count decreased; investigate before continuing')
+        decreased = {
+            key: {'before': value, 'after': after['counts'][key]}
+            for key, value in before['counts'].items()
+            if after['counts'][key] < value
+        }
+        if decreased:
+            raise RuntimeError(f'Protected row count decreased during service replacement: {decreased}')
     except Exception:
         # Roll back application images only. Never undo migrations or restore live data automatically.
         dc(rollback, 'up', '-d', '--no-deps', '--no-build', '--pull', 'never', *SERVICES)
