@@ -23,6 +23,7 @@ COMPOSE = APP / 'docker-compose.growmiq.yml'
 CONFIGS = [COMPOSE, APP / '.env.growmiq', APP / 'backend/.env', APP / 'frontend/.env']
 SERVICES = ('backend', 'knowledge_processor', 'frontend')
 DATA = ('chattermate-db-1', 'chattermate-redis-1')
+BUILD_INPUTS = ('Dockerfile', 'Dockerfile.frontend.prod', 'backend', 'frontend')
 
 
 def run(*args, **kwargs):
@@ -39,6 +40,37 @@ def inspect(name):
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def build_inputs_digest(source):
+    """Identify the exact source inputs used by both production image builds."""
+    result = hashlib.sha256()
+    for name in BUILD_INPUTS:
+        path = source / name
+        files = sorted(path.rglob('*')) if path.is_dir() else [path]
+        for item in files:
+            if item.is_file():
+                result.update(str(item.relative_to(source)).encode())
+                result.update(hashlib.sha256(item.read_bytes()).digest())
+    return result.digest()
+
+
+def reusable_images(source, releases):
+    """Reuse receiver-built images only when every build input matches."""
+    wanted = build_inputs_digest(source)
+    for candidate in sorted(releases.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        previous_source = candidate / 'source'
+        previous_sha = candidate.name.split('-', 1)[0]
+        if not re.fullmatch(r'[0-9a-f]{40}', previous_sha) or not previous_source.is_dir():
+            continue
+        backend = f'chattermate-ci-backend:{previous_sha}'
+        frontend = f'chattermate-ci-frontend:{previous_sha}'
+        if subprocess.run(['docker', 'image', 'inspect', backend, frontend],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+            continue
+        if build_inputs_digest(previous_source) == wanted:
+            return backend, frontend
+    return None
 
 
 def infrastructure():
@@ -157,10 +189,15 @@ def deploy(sha):
         archive.extractall(source, filter='data')
     # Only public frontend configuration is included in its image build.
     shutil.copy2(APP / 'frontend/.env', source / 'frontend/.env')
-    backend = f'chattermate-ci-backend:{sha}'
-    frontend = f'chattermate-ci-frontend:{sha}'
-    run('docker', 'build', '-f', str(source / 'Dockerfile'), '-t', backend, str(source))
-    run('docker', 'build', '-f', str(source / 'Dockerfile.frontend.prod'), '-t', frontend, str(source))
+    existing = reusable_images(source, releases)
+    if existing:
+        backend, frontend = existing
+        print(f'Reusing identical, receiver-built images: {backend}, {frontend}', flush=True)
+    else:
+        backend = f'chattermate-ci-backend:{sha}'
+        frontend = f'chattermate-ci-frontend:{sha}'
+        run('docker', 'build', '-f', str(source / 'Dockerfile'), '-t', backend, str(source))
+        run('docker', 'build', '-f', str(source / 'Dockerfile.frontend.prod'), '-t', frontend, str(source))
     verify()
     dest = backup(sha)
     # Image builds can take minutes. Chats may be intentionally deleted while
