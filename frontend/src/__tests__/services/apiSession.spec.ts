@@ -24,6 +24,7 @@ the session had expired.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { AxiosError, AxiosHeaders } from 'axios'
+import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios'
 
 const post = vi.fn()
 const push = vi.fn()
@@ -57,10 +58,11 @@ vi.mock('@/composables/useEnterpriseFeatures', () => ({
 /** The rejection handler axios would invoke for a failed response. */
 type Handler = (error: AxiosError) => Promise<unknown>
 
-const loadInterceptor = async (): Promise<Handler> => {
+const loadInterceptor = async (retryAdapter?: AxiosAdapter): Promise<Handler> => {
   vi.resetModules()
   const module = await import('@/services/api')
   const api = module.default
+  if (retryAdapter) api.defaults.adapter = retryAdapter
   // The response interceptor registered by the module under test.
   const handlers = (api.interceptors.response as unknown as {
     handlers: { rejected: Handler }[]
@@ -92,19 +94,28 @@ describe('api session handling', () => {
   })
 
   it('refreshes once for a burst of simultaneous 401s', async () => {
-    const onRejected = await loadInterceptor()
+    // Keep the retries in-process: this test checks the interceptor, not DNS or HTTP.
+    const retry = vi.fn(async (config: InternalAxiosRequestConfig) => ({
+      config, data: {}, headers: {}, status: 200, statusText: 'OK',
+    }))
+    const onRejected = await loadInterceptor(retry)
     let resolveRefresh: (value: unknown) => void = () => {}
     post.mockImplementation(() => new Promise((resolve) => { resolveRefresh = resolve }))
 
     // Three requests fail together, as they do on any page that loads in parallel.
     const attempts = [
-      onRejected(unauthorized('/platform/plans')).catch(() => 'retried'),
-      onRejected(unauthorized('/platform/features')).catch(() => 'retried'),
-      onRejected(unauthorized('/platform/ai-config')).catch(() => 'retried'),
+      onRejected(unauthorized('/platform/plans')),
+      onRejected(unauthorized('/platform/features')),
+      onRejected(unauthorized('/platform/ai-config')),
     ]
-    await Promise.resolve()
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(retry).not.toHaveBeenCalled()
+
     resolveRefresh({ data: {} })
-    await Promise.allSettled(attempts)
+    await Promise.all(attempts)
+    expect(retry.mock.calls.map(([config]) => config.url).sort()).toEqual([
+      '/platform/ai-config', '/platform/features', '/platform/plans',
+    ])
 
     // One refresh, not three racing Set-Cookie responses for the same cookie.
     expect(post).toHaveBeenCalledTimes(1)
