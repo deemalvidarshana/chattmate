@@ -106,7 +106,7 @@
 .strength-backdrop{position:absolute;inset:0;z-index:-1;background-image:linear-gradient(180deg,#dcebc9 0%,#dcebc9b5 36%,#dcebc91c 68%,#dcebc9d9 100%),url('/home/strength-chat-scene.svg');background-position:center,center 45%;background-size:cover,cover;background-repeat:no-repeat}
 .strength{position:relative;padding-top:92px}
 .strength article{background:#f3f8edee}
-.strength>h2{margin:0 auto clamp(95px,15vw,220px);max-width:12ch}
+.strength>h2{margin:0 auto clamp(95px,15vw,220px);max-width:605px}
 .metric .metric-word{font-size:clamp(54px,7.1vw,103px);letter-spacing:-.078em}
 .metrics .image-metric img{object-position:center}
 .industries>.case-heading{text-align:left}
