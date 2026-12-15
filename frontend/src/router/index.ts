@@ -37,14 +37,9 @@ const { hasEnterpriseModule, loadModule, moduleImports, NotAvailableComponent } 
 const baseRoutes = [
   {
     path: '/',
-    // A function, not a string: permissions live in localStorage and are not
-    // readable when this module is first evaluated. Also the landing spot for
-    // an installed PWA (manifest start_url) and for pushes with no session.
-    //
-    // Only resolve with a session in hand. Resolving for a signed-out visitor
-    // yields the no-permission floor, which the guard then carries into
-    // ?redirect= and honours after login — landing an admin on User Settings.
-    redirect: () => (userService.isAuthenticated() ? resolveLandingRoute() : '/login'),
+    name: 'scalemiq-home',
+    component: () => import('@/views/ScalemiqHome.vue'),
+    meta: { requiresAuth: false },
   },
   {
     path: '/login',
@@ -446,6 +441,13 @@ if (hasEnterpriseModule) {
 
 // Navigation guard
 router.beforeEach(async (to, from, next) => {
+  if (to.name === 'scalemiq-home') {
+    if (userService.isAuthenticated()) return next(resolveLandingRoute())
+    const standalone = window.matchMedia?.('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone
+    return standalone ? next('/login') : next()
+  }
+
   // Skip auth check for Shopify routes (they use session tokens)
   if (to.path.startsWith('/shopify/')) {
     return next()
