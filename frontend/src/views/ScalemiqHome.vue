@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import messengerLogo from '@/assets/messenger-logo.svg'
 import whatsappLogo from '@/assets/whatsapp-logo.svg'
 import slackLogo from '@/assets/slack-logo.svg'
@@ -18,6 +18,22 @@ const menu = ref(false)
 const video = ref<HTMLVideoElement>()
 const heroCopy = ref<HTMLElement>()
 const statement = ref<HTMLElement>()
+const knowledgeHeading = ref<HTMLElement>()
+const overviewHeading = ref<HTMLElement>()
+const productsHeading = ref<HTMLElement>()
+const setupHeading = ref<HTMLElement | null>(null)
+const closingHeading = ref<HTMLElement | null>(null)
+const productsWords = 'The right tools for every support team.'.split(' ')
+const overviewSpread = ref(0)
+const agentRailPhotos = [
+  'scalemiq-laptop-chat.webp',
+  'scalemiq-photo-webchat.webp',
+  'scalemiq-photo-knowledge.webp',
+  'scalemiq-photo-inbox.webp',
+  'scalemiq-photo-agents.webp',
+] as const
+const agentRailArt = [...agentRailPhotos, ...agentRailPhotos]
+const overviewWords = 'One conversation, from AI to your team'.split(' ')
 const statementText = 'Scale with me. AI chat, web voice and a shared inbox in one platform, so customers get answers from your knowledge and your team can step in when needed.'
 const statementWords = statementText.split(' ')
 const sound = ref(false)
@@ -26,7 +42,49 @@ const strip = ref<HTMLElement>()
 const metrics = ref<HTMLElement>()
 const carousel = ref<HTMLElement>()
 const demoStep = ref(0)
+const demoVideos = [
+  { src: 'connected-channels-mobile.mp4?crop=7', poster: 'connected-channels-mobile.webp?crop=7', label: 'Mobile recording of the available Growmiq integrations' },
+  { src: 'support-demo-start.mp4', poster: 'support-demo-start.webp', label: 'Edited demo: a customer starts a chat' },
+  { src: 'support-demo-reply.mp4?dots=2', poster: 'support-demo-reply.webp', label: 'Edited demo: Scalemiq AI replies in the chat' },
+  { src: 'support-demo-handoff.mp4', poster: 'support-demo-handoff.webp', label: 'Edited demo: the team can take over in the shared inbox' },
+]
+const integrationVideo = ref<HTMLVideoElement>()
+const integrationPlaying = ref(false)
+function playIntegrationVideo() {
+  if (integrationVideo.value) void integrationVideo.value.play().catch(() => {})
+}
 const reduce = ref(false)
+watch([integrationVideo, reduce], ([player, reduced], _, onCleanup) => {
+  if (!player) return
+  if (reduced) {
+    player.pause()
+    return
+  }
+  const play = () => {
+    player.muted = true
+    void player.play().catch(() => {})
+  }
+  if (typeof IntersectionObserver === 'undefined') {
+    play()
+    return
+  }
+  const isChannels = demoStep.value === 0
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry) return
+    if (!isChannels) {
+      if (entry.isIntersecting) play()
+      else player.pause()
+      return
+    }
+    if (entry.intersectionRatio >= 0.7 && !player.ended && player.paused) play()
+    else if (!entry.isIntersecting) player.pause()
+  }, { threshold: isChannels ? [0, 0.7] : 0.35 })
+  observer.observe(player)
+  onCleanup(() => {
+    observer.disconnect()
+    player.pause()
+  })
+}, { flush: 'post' })
 const stripPause = ref(false)
 const stripHover = ref(false)
 const progress = ref(0)
@@ -38,7 +96,7 @@ const features = [
   { title: 'Website chat and AI voice', body: 'Let visitors chat or start an AI voice call in your website widget when voice is enabled.', art: 'scalemiq-photo-webchat.webp', section: '#mini-overview', color: 'pale' },
   { title: 'Team inbox', body: 'Follow conversations and let a human agent step in when needed.', art: 'scalemiq-photo-inbox.webp', section: '#mini-demo', color: 'sage' },
   { title: 'AI ticketing and leads', body: 'Turn issues into tickets and keep leads from support conversations organized.', art: 'scalemiq-photo-tickets.webp', section: '#mini-industries', color: 'dark' },
-  { title: 'Analytics', body: 'See activity across your support workspace and understand what people ask.', art: 'scalemiq-photo-analytics.webp', section: '#mini-guides', color: 'pale' },
+  { title: 'Analytics', body: 'See activity across your support workspace and understand what people ask.', art: 'scalemiq-photo-analytics.webp', section: '#mini-setup', color: 'pale' },
 ]
 const integrations = [
   { name: 'Facebook Messenger', logo: messengerLogo },
@@ -55,22 +113,61 @@ const integrations = [
   { name: 'Pipedrive', logo: pipedriveLogo },
 ]
 const values = [
-  { title: 'Start with the right sources', text: 'Give your agent current documents and website pages, not a generic script.' },
-  { title: 'Chat or talk to an AI agent', text: 'Answer by chat, or enable browser voice calls from the website widget.' },
-  { title: 'Bring in your team', text: 'Keep the conversation history available when a person takes over.' },
-  { title: 'See what needs attention', text: 'Follow tickets, leads and activity without losing track of the conversation.' },
+  { title: 'Start with the right sources', text: 'Add product pages, help articles, PDFs and policies to your knowledge base. Your agent can then answer common questions using your own information, not a generic script.' },
+  { title: 'Chat or talk to an AI agent', text: 'Let visitors type a question or start a browser voice call from your website widget. Your agent draws on your knowledge base to help. You can enable voice when ready.' },
+  { title: 'Bring in your team', text: 'Pass conversations that need a person to your team in the shared inbox. Teammates can see what the customer asked, what the AI already said, and where to pick up.' },
+  { title: 'See what needs attention', text: 'Turn issues that need follow-up into tickets, keep track of new leads, and use analytics to review conversation activity. Your team can follow up with the chat context in view.' },
 ]
 const steps = [
-  { title: 'Connect a source', text: 'Add a policy PDF or a link to an existing help page.', label: 'Knowledge base', detail: 'Returns policy.pdf', state: 'Source ready' },
-  { title: 'Ask a real question', text: 'Try a question that your team receives repeatedly.', label: 'Customer', detail: 'Can I return an unopened order?', state: 'Question received' },
-  { title: 'Review the answer', text: 'Check the response against the information you supplied.', label: 'Scalemiq agent', detail: 'Let me check the returns policy for you.', state: 'Answer grounded in your source' },
-  { title: 'Hand it to your team', text: 'For cases that need a person, keep the conversation with the handoff.', label: 'Team inbox', detail: 'Return request ready for your team.', state: 'Conversation history included' },
+  { title: 'Connect your channels', text: 'Start with your website, then connect the tools your team already uses.', label: 'Integrations', detail: 'Connect your tools' },
+  { title: 'Start a conversation', text: 'A customer starts a chat through a connected channel.', label: 'Website chat', detail: 'hello' },
+  { title: 'Get an answer from your content', text: 'The AI uses the help articles and policies you give it.', label: 'AI agent', detail: 'Hello! Welcome to Scalemiq. How can I help you today?' },
+  { title: 'Hand off to your team', text: 'When a person is needed, your team picks up in the shared inbox with the chat history.', label: 'Team inbox', detail: 'Your team can take over from the shared inbox.' },
 ]
-const industries = [
-  { title: 'Online stores', text: 'Help shoppers with product, delivery and return questions.', art: 'case-billing-scene.svg', color: 'sage' },
-  { title: 'Software teams', text: 'Give customers a starting point for setup and billing questions.', art: 'tile-scene-2.svg', color: 'pale' },
-  { title: 'Service businesses', text: 'Explain your services and keep follow-up enquiries organized.', art: 'tile-scene-4.svg', color: 'dark' },
-  { title: 'Support teams', text: 'Answer routine questions and keep harder cases with a person.', art: 'tile-scene-3.svg', color: 'sage' },
+const supportStories = [
+  {
+    category: 'Connected channels',
+    title: 'Bring your support channels into one inbox',
+    text: 'Give customers a way to reach you on your website or through connected channels. Keep the conversations together so your team can follow up.',
+    art: 'support-editorial-v3-feature-inbox.webp', tone: 'sage', tools: true,
+    panels: [
+      { title: 'Connected channels', art: 'support-editorial-v3-visual-channels.webp' },
+      { title: 'One shared inbox', art: 'support-editorial-v3-visual-inbox.webp' },
+    ],
+  },
+  {
+    category: 'AI chat answers',
+    title: 'Answer questions from content you already have',
+    text: 'Add help articles, website pages and policies. Your AI agent can use those sources to answer common customer questions.',
+    art: 'support-editorial-v3-feature-answers.webp', tone: 'warm',
+    panels: [
+      { title: 'Your knowledge base', art: 'support-editorial-v3-visual-knowledge.webp' },
+      { title: 'AI chat answers', art: 'support-editorial-v3-visual-answers.webp' },
+    ],
+    detailLabel: 'Example question', detail: 'How do I return an unopened order?',
+  },
+  {
+    category: 'AI voice',
+    title: 'Let customers talk to your AI agent',
+    text: 'When web voice is enabled, visitors can start a call from your website widget and ask a question out loud.',
+    art: 'support-editorial-v3-feature-voice.webp', tone: 'dark',
+    panels: [
+      { title: 'Website widget', art: 'support-editorial-v3-visual-widget.webp' },
+      { title: 'Browser voice calls', art: 'support-editorial-v3-visual-voice.webp' },
+    ],
+    detailLabel: 'Where it works', detail: 'Right in the browser, without dialing a phone number.',
+  },
+  {
+    category: 'Team handoff',
+    title: 'Let your team pick up where AI left off',
+    text: 'When a customer needs a person, your team can take over in the shared inbox without asking them to start again.',
+    art: 'support-editorial-v3-feature-handoff.webp', tone: 'sage',
+    panels: [
+      { title: 'Shared context', art: 'support-editorial-v3-visual-context.webp' },
+      { title: 'Human follow-up', art: 'support-editorial-v3-visual-handoff.webp' },
+    ],
+    detailLabel: 'What stays with the chat', detail: 'The conversation history and the customer question.',
+  },
 ]
 const questions = [
   { title: 'Can visitors talk to my AI agent?', text: 'Yes. When web voice is configured and the call button is enabled for your agent, visitors can start an AI voice call from the website widget. It is a browser call, not a public phone number.' },
@@ -78,11 +175,6 @@ const questions = [
   { title: 'Can a person take over a conversation?', text: 'Yes. Your team can review and respond to conversations in the inbox.' },
   { title: 'Where can I find integrations?', text: 'Open Integrations in your workspace settings. Available connections depend on your workspace and configuration.' },
   { title: 'Do I have to publish the widget immediately?', text: 'No. Start by setting up your sources and testing your agent’s answers in the workspace.' },
-]
-const guides = [
-  { title: 'Prepare your knowledge base', art: 'guide-scene-0.svg', text: 'Start with your current policies and help pages. Give documents clear names and remove duplicates.' },
-  { title: 'Test before you launch', art: 'guide-scene-1.svg', text: 'Try the questions customers ask most often. Compare the answer with the source and fix any gaps.' },
-  { title: 'Plan for human handoff', art: 'guide-scene-2.svg', text: 'Agree on which questions need a person, then check that your team can find the conversation history.' },
 ]
 let revealObserver: IntersectionObserver | undefined
 let letterObserver: IntersectionObserver | undefined
@@ -146,6 +238,12 @@ function measureMetrics() {
   scrollFrame = 0
   const t = metrics.value?.getBoundingClientRect().top ?? innerHeight
   progress.value = reduce.value ? 1 : Math.min(1, Math.max(0, (innerHeight * .85 - t) / (innerHeight * .66)))
+  const opening = Math.min(1, Math.max(0, (innerHeight * .60 - t) / (innerHeight * .52)))
+  overviewSpread.value = reduce.value ? 0 : Math.pow(1 - opening, 2.25)
+  metrics.value?.style.setProperty('--overview-viewport', document.documentElement.clientWidth + 'px')
+  for (const heading of [knowledgeHeading.value, overviewHeading.value, productsHeading.value, setupHeading.value, closingHeading.value]) {
+    if (heading && heading.getBoundingClientRect().top >= innerHeight) heading.classList.remove('letters-shown')
+  }
   const statementEl = statement.value
   if (statementEl) {
     const top = statementEl.getBoundingClientRect().top
@@ -192,11 +290,20 @@ onMounted(() => {
   media.addEventListener('change', syncMotion)
   if ('IntersectionObserver' in window) {
     revealObserver = new IntersectionObserver(entries => entries.forEach(entry => {
-      if (entry.isIntersecting) { entry.target.classList.add('shown'); revealObserver?.unobserve(entry.target) }
+      if (entry.target.classList.contains('feature-photo-1')) entry.target.classList.toggle('agent-rail-visible', entry.isIntersecting)
+      if (entry.isIntersecting) {
+        entry.target.classList.add('shown')
+        if (!entry.target.hasAttribute('data-feature-motion')) revealObserver?.unobserve(entry.target)
+      } else if (entry.target.hasAttribute('data-feature-motion') && entry.boundingClientRect.top >= innerHeight) {
+        entry.target.classList.remove('shown')
+      }
     }), { threshold: .12 })
     root.value?.querySelectorAll('[data-motion]').forEach(el => { el.classList.add('motion-ready'); revealObserver?.observe(el) })
     letterObserver = new IntersectionObserver(entries => entries.forEach(entry => {
-      if (entry.isIntersecting) { entry.target.classList.add('letters-shown'); letterObserver?.unobserve(entry.target) }
+      if (entry.isIntersecting) {
+        entry.target.classList.add('letters-shown')
+        if (!entry.target.hasAttribute('data-letter-repeat')) letterObserver?.unobserve(entry.target)
+      }
     }), { rootMargin: '0px 0px -20% 0px', threshold: .05 })
     root.value?.querySelectorAll('[data-letter-motion]').forEach(el => {
       el.classList.add('letters-ready')
@@ -237,7 +344,7 @@ onUnmounted(() => {
         <button id="mini-menu-button" type="button" class="menu-button" :aria-expanded="menu" aria-controls="mini-menu" @click="menu = !menu">{{ menu ? 'Close' : 'Menu' }}</button>
 
         <div id="mini-menu" class="nav-links" :class="{ open: menu }">
-          <a href="#mini-product" @click="menu = false">Product</a><a href="#mini-industries" @click="menu = false">Use cases</a><a href="#mini-guides" @click="menu = false">Resources</a><a href="#mini-faq" @click="menu = false">Help</a>
+          <a href="#mini-product" @click="menu = false">Product</a><a href="#mini-industries" @click="menu = false">Support examples</a><a href="#mini-setup" @click="menu = false">Resources</a><a href="#mini-faq" @click="menu = false">Help</a>
         </div>
         <div class="nav-actions"><RouterLink class="nav-login" to="/login">Sign in</RouterLink><RouterLink class="pill nav-start" to="/signup">Get started</RouterLink></div>
       </nav>
@@ -254,7 +361,7 @@ onUnmounted(() => {
         <RouterLink to="/signup" class="pill hero-cta">Get started <span aria-hidden="true">↗</span></RouterLink>
         </div>
         <div class="showreel">
-          <video ref="video" :muted="!sound" :controls="sound" :loop="!sound" playsinline preload="metadata" :poster="assets + 'scalemiq-demo-hd.webp'" :src="assets + 'scalemiq-demo-hd.mp4'" aria-label="Scalemiq mini overview video"></video>
+          <video ref="video" :muted="!sound" :controls="sound" :loop="!sound" playsinline preload="metadata" :poster="assets + 'scalemiq-support-poster.jpg'" :src="assets + 'scalemiq-demo-hd.mp4'" aria-label="Scalemiq mini overview video"></video>
           <button v-if="!sound" type="button" class="play" aria-label="Play the Scalemiq overview with sound" @click="playWithSound"><span aria-hidden="true">▶</span></button>
           <a v-if="videoError" class="video-link" :href="assets + 'scalemiq-demo-hd.mp4'">Open the overview video</a>
         </div>
@@ -270,73 +377,190 @@ onUnmounted(() => {
       </section>
       <section id="mini-knowledge" class="sage-band" aria-labelledby="mini-strength"><div class="strength-backdrop" aria-hidden="true"></div>
         <div class="wrap strength">
-          <h2 id="mini-strength" data-motion>Put your knowledge<br />to work.</h2>
+          <h2 id="mini-strength" ref="knowledgeHeading" class="knowledge-title" data-letter-motion data-letter-repeat aria-label="Put your knowledge to work.">
+            <span v-for="(line, row) in ['Put your knowledge', 'to work.']" :key="line" class="knowledge-title-line" aria-hidden="true">
+              <span v-for="(word, index) in line.split(' ')" :key="word" class="case-word"><span v-for="(letter, col) in [...word]" :key="col" class="case-letter" :style="{ '--letter-delay': (row * 122 + index * 52 + col * 16) + 'ms' }">{{ letter }}</span>{{ index < line.split(' ').length - 1 ? '\u00a0' : '' }}</span>
+            </span>
+          </h2>
           <p class="strength-line" data-motion>A better support experience, built around your business.</p>
           <div class="benefit-grid">
             <article v-for="value in values" :key="value.title" data-motion><h3>{{ value.title }}</h3><p>{{ value.text }}</p></article>
           </div>
         </div>
       </section>
-      <section id="mini-overview" class="wrap numbers" aria-labelledby="mini-numbers">
-        <h2 id="mini-numbers" data-motion>From the first question to the right answer.</h2>
-        <div ref="metrics" class="metrics" :style="{ '--outer': (.08 + .92 * progress) + 'fr', '--inner': (1 + 1.2 * (1 - progress)) + 'fr' }">
-          <article class="metric sage"><span>Start with your knowledge</span><strong class="metric-word">Answer</strong><p>Add documents, FAQs and website pages.</p></article>
-          <article class="metric dark image-metric"><img :src="assets + 'metric-knowledge.svg'" width="636" height="500" alt="" loading="lazy" /><p>Answers from your knowledge, with your team ready to help.</p></article>
-          <article class="metric pale"><span>Keep your team in the loop</span><strong class="metric-word">Hand off</strong><p>Follow up in the inbox or organize work with tickets.</p></article>
+      <section id="mini-overview" class="wrap numbers conversation-overview" aria-labelledby="mini-numbers">
+        <h2 id="mini-numbers" ref="overviewHeading" class="overview-title" data-letter-motion data-letter-repeat aria-label="One conversation, from AI to your team">
+          <template v-for="(word, index) in overviewWords" :key="index">
+            <span class="case-word" aria-hidden="true"><span v-for="(letter, column) in [...word]" :key="column" class="case-letter" :style="{ '--letter-delay': (index * 34 + column * 11) + 'ms' }">{{ letter }}</span></span><span v-if="index < overviewWords.length - 1" aria-hidden="true">{{ ' ' }}</span>
+          </template>
+        </h2>
+        <div ref="metrics" class="metrics conversation-panels" :style="{ '--outer': (.75 + .25 * progress) + 'fr', '--inner': (1.88 - .88 * progress) + 'fr', '--overview-spread': overviewSpread }">
+          <article class="metric conversation-side conversation-start">
+            <span class="conversation-tag">01 / CUSTOMER</span>
+            <img class="conversation-photo" :src="assets + 'scalemiq-photo-webchat.webp'" width="508" height="508" alt="" loading="lazy" />
+            <div><h3>Start a chat</h3><p>Customers can message you on your site or through a connected channel.</p></div>
+          </article>
+          <article class="metric conversation-side conversation-copy-card">
+            <span class="conversation-tag">02 / YOUR AI AGENT</span>
+            <img class="conversation-photo" :src="assets + 'scalemiq-laptop-chat.webp'" width="750" height="937" alt="" loading="lazy" />
+            <div><h3>Answer with what you know</h3><p>Give customers answers from your website, help articles and product guides.</p></div>
+          </article>
+          <article class="metric conversation-side conversation-handoff">
+            <span class="conversation-tag">03 / YOUR TEAM</span>
+            <img class="conversation-photo" :src="assets + 'scalemiq-photo-inbox.webp'" width="508" height="508" alt="" loading="lazy" />
+            <div><h3>Pick up where AI left off</h3><p>Your team sees the full chat in the shared inbox and can follow up with a ticket.</p></div>
+          </article>
         </div>
       </section>
       <section id="mini-product" class="wrap products">
-        <h2 data-motion>The right tools for every support team.</h2>
+        <h2 id="mini-product-title" ref="productsHeading" class="products-title" data-letter-motion data-letter-repeat aria-label="The right tools for every support team.">
+          <template v-for="(word, index) in productsWords" :key="index">
+            <span class="case-word" aria-hidden="true"><span v-for="(letter, column) in [...word]" :key="column" class="case-letter" :style="{ '--letter-delay': (index * 34 + column * 11) + 'ms' }">{{ letter }}</span></span><span v-if="index < productsWords.length - 1" aria-hidden="true">{{ ' ' }}</span>
+          </template>
+        </h2>
         <div class="mosaic">
-          <article v-for="(feature, i) in features" :key="feature.title" :class="[feature.color, 'feature-photo-' + i]" data-motion>
-            <img :src="assets + feature.art" width="508" height="508" alt="" loading="lazy" />
+          <article v-for="(feature, i) in features" :key="feature.title" :class="[feature.color, 'feature-photo-' + i]" data-motion data-feature-motion :style="{ '--feature-delay': ((i % 2) * 65) + 'ms' }">
+            <div v-if="feature.art === 'scalemiq-photo-agents.webp'" class="agent-image-window" aria-hidden="true">
+              <div class="agent-image-track">
+                <img v-for="(art, index) in agentRailArt" :key="index" :src="assets + art" width="750" height="750" alt="" loading="lazy" />
+              </div>
+            </div>
+            <img v-else :src="assets + feature.art" width="508" height="508" alt="" loading="lazy" />
             <div><h3><a :href="feature.section">{{ feature.title }} <span aria-hidden="true">↗</span></a></h3><p>{{ feature.body }}</p></div>
           </article>
         </div>
       </section>
-      <section class="workflow gray" aria-labelledby="mini-demo">
+      <section class="workflow gray workflow-phone-demo" aria-labelledby="mini-demo">
         <div class="wrap workflow-grid">
-          <div class="workflow-copy" data-motion><h2 id="mini-demo">See how support works.</h2><p class="workflow-intro">Try a sample conversation, from the first question to a human handoff.</p>
-
-            <div class="steps" aria-label="Demo steps"><button v-for="(step, i) in steps" :key="step.title" type="button" :aria-pressed="i === demoStep" @click="demoStep = i"><span>0{{ i + 1 }}</span>{{ step.title }}</button></div>
+          <div class="workflow-copy" data-motion>
+            <h2 id="mini-demo">See how support works.</h2>
+            <p class="sr">From connecting your channels to handing a conversation to your team.</p>
+            <div class="steps" role="group" aria-label="Demo steps">
+              <button v-for="(step, i) in steps" :key="step.title" type="button" :aria-pressed="i === demoStep" aria-controls="workflow-phone-preview" @click="demoStep = i; integrationPlaying = false">
+                <span class="workflow-step-copy"><strong><span class="workflow-step-number">{{ i + 1 }}.</span> {{ step.title }}</strong><small v-if="i === demoStep">{{ step.text }}</small></span>
+              </button>
+            </div>
           </div>
-          <div class="demo" data-motion>
-            <Transition name="demo-swap"><div :key="demoStep" class="demo-screen"><p class="demo-label">{{ steps[demoStep]?.label }}</p><h3>{{ steps[demoStep]?.detail }}</h3><p>{{ steps[demoStep]?.text }}</p><span class="demo-state">{{ steps[demoStep]?.state }}</span></div></Transition>
-            <span class="sr" aria-live="polite">{{ steps[demoStep]?.title }}. {{ steps[demoStep]?.detail }}</span>
+          <div class="workflow-phone-stage" data-motion>
+            <div class="workflow-phone" id="workflow-phone-preview">
+              <div class="workflow-phone-status" aria-hidden="true">
+                <span>9:41</span>
+                <div class="workflow-phone-top"></div>
+                <svg viewBox="0 0 58 14" width="50" height="13" fill="currentColor" aria-hidden="true">
+                  <rect x="1" y="9" width="2.5" height="3" rx=".6"/><rect x="5" y="7" width="2.5" height="5" rx=".6"/><rect x="9" y="4" width="2.5" height="8" rx=".6"/><rect x="13" y="1" width="2.5" height="11" rx=".6"/>
+                  <path d="M20 5a10 10 0 0 1 14 0m-11 3a6 6 0 0 1 8 0m-5 3a1.7 1.7 0 0 1 2 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  <rect x="39" y="2" width="16" height="10" rx="2.6" fill="none" stroke="currentColor"/><rect x="41" y="4" width="12" height="6" rx="1"/><rect x="56" y="5" width="1.5" height="4" rx=".6"/>
+                </svg>
+              </div>
+              <div class="workflow-phone-stack">
+                <Transition name="demo-swap">
+                  <div :key="demoStep" class="workflow-phone-screen" :class="{ 'workflow-phone-recording': demoVideos[demoStep] }">
+                    <video v-if="demoVideos[demoStep]" ref="integrationVideo" class="workflow-integration-video"
+                      :src="assets + demoVideos[demoStep].src"
+                      :poster="assets + demoVideos[demoStep].poster"
+                      muted playsinline preload="none" :controls="integrationPlaying"
+                      @play="integrationPlaying = true" @pause="integrationPlaying = false" @ended="integrationPlaying = false"
+                      :aria-label="demoVideos[demoStep].label">
+                    </video>
+                    <button v-if="demoVideos[demoStep] && !integrationPlaying" class="play workflow-integration-play" type="button"
+                      :aria-label="'Play demo: ' + steps[demoStep].title" @click="playIntegrationVideo">
+                      <span aria-hidden="true"><svg width="19" height="19" viewBox="0 0 20 20" fill="currentColor"><path d="M6 3.5v13l11-6.5z"/></svg></span>
+                    </button>
+                    <template v-if="!demoVideos[demoStep]">
+                      <p class="workflow-phone-kicker">{{ steps[demoStep]?.label }}</p>
+                      <h3>{{ demoStep === 1 ? 'Customer question' : demoStep === 2 ? 'An answer in the chat' : 'Your team takes over' }}</h3>
+                      <p class="workflow-phone-bubble">{{ steps[1].detail }}</p>
+                      <p v-if="demoStep >= 2" class="workflow-phone-bubble workflow-phone-reply">{{ steps[2].detail }}</p>
+                      <p v-if="demoStep === 3" class="workflow-phone-state">{{ steps[3].detail }}</p>
+                    </template>
+                  </div>
+                </Transition>
+              </div>
+              <span class="sr" aria-live="polite">{{ steps[demoStep]?.title }}. {{ steps[demoStep]?.detail }}</span>
+            </div>
           </div>
         </div>
       </section>
 
-      <details class="wrap upstream-example">
-        <summary>See an example inbox handoff</summary>
-        <figure><img :src="assets + 'chattermate-inbox-sample.webp'" width="1600" height="1000" alt="Sample ChatterMate inbox showing a chat handed from AI to a person, with the thread and notes visible" loading="lazy" /><figcaption>ChatterMate upstream demo, shown as an example. <a href="https://github.com/chattermate/chattermate.chat/blob/d057f587f34eeae8b087ff3510dfaac5f0adb571/.github/images/inbox-light.webp">Image source</a> · <a href="/home/ChatterMate-LICENSE.txt">Apache 2.0</a></figcaption></figure>
-      </details>
-      <section id="mini-industries" class="wrap industries">
-        <h2 class="case-heading" data-letter-motion aria-label="Use cases."><span v-for="(word, row) in ['Use', 'cases.']" :key="word" class="case-word" aria-hidden="true"><span v-for="(letter, col) in [...word]" :key="col" class="case-letter" :style="{ '--letter-delay': (row * 60 + col * 17) + 'ms' }">{{ letter }}</span>{{ row === 0 ? '\u00a0' : '' }}</span></h2>
-        <div ref="carousel" class="industry-track" tabindex="0" role="group" aria-label="Use cases, scroll horizontally">
-          <article v-for="industry in industries" :key="industry.title" :class="industry.color"><img :src="assets + industry.art" width="636" height="385" alt="" loading="lazy" /><h3>{{ industry.title }}</h3><p>{{ industry.text }}</p></article>
+      <section id="mini-industries" class="wrap industries support-stories" aria-labelledby="support-stories-title">
+        <header class="support-stories-heading">
+          <div>
+            <h2 id="support-stories-title" class="case-heading" data-letter-motion aria-label="Support in practice"><span v-for="(word, row) in ['Support', 'in', 'practice']" :key="word" class="case-word" aria-hidden="true"><span v-for="(letter, col) in [...word]" :key="col" class="case-letter" :style="{ '--letter-delay': (row * 60 + col * 17) + 'ms' }">{{ letter }}</span>{{ row < 2 ? '\u00a0' : '' }}</span></h2>
+          </div>
+          <div class="arrows support-stories-arrows">
+            <button type="button" aria-label="Previous support example" aria-controls="support-example-cards" @click="shiftCarousel(-1)"><span aria-hidden="true">&#8592;</span></button>
+            <button type="button" aria-label="Next support example" aria-controls="support-example-cards" @click="shiftCarousel(1)"><span aria-hidden="true">&#8594;</span></button>
+          </div>
+        </header>
+        <div id="support-example-cards" ref="carousel" class="industry-track support-stories-track" tabindex="0" role="group" aria-label="Support examples">
+          <article v-for="(story, index) in supportStories" :key="story.title" :class="'support-story-' + story.tone" :aria-labelledby="'support-story-' + index">
+            <div class="support-story-copy">
+              <span class="support-story-label">{{ story.category }}</span>
+              <h3 :id="'support-story-' + index">{{ story.title }}</h3>
+              <p>{{ story.text }}</p>
+              <ul v-if="story.tools" class="support-story-tools" aria-label="Integrations shown">
+                <li v-for="tool in integrations" :key="tool.name"><img :src="tool.logo" alt="" width="15" height="15" />{{ tool.name === 'Facebook Messenger' ? 'Messenger' : tool.name }}</li>
+              </ul>
+              <div v-else class="support-story-note"><small>{{ story.detailLabel }}</small><strong>{{ story.detail }}</strong></div>
+            </div>
+            <div v-for="(panel, panelIndex) in story.panels" :key="panel.title" class="support-story-panel" :class="'support-story-panel-' + panelIndex">
+              <span>{{ panel.title }}</span>
+              <img :src="assets + panel.art" alt="" width="280" height="152" loading="eager" decoding="async" />
+            </div>
+            <div class="support-story-visual"><img :src="assets + story.art" alt="" width="340" height="600" loading="eager" decoding="async" /></div>
+          </article>
         </div>
-        <div class="arrows"><button type="button" aria-label="Previous use case" @click="shiftCarousel(-1)">←</button><button type="button" aria-label="Next use case" @click="shiftCarousel(1)">→</button></div>
       </section>
-      <section id="mini-faq" class="gray"><div class="wrap faq">
-        <img :src="assets + 'questions-settings.svg'" width="636" height="500" alt="" loading="lazy" data-motion />
-        <div data-motion><h2>Agent settings and controls.</h2><details v-for="question in questions" :key="question.title"><summary>{{ question.title }}</summary><p>{{ question.text }}</p></details></div>
-      </div></section>
-      <section class="wrap setup">
-        <h2 data-motion>Get started quickly.</h2>
+      <section id="mini-faq" aria-labelledby="mini-faq-title">
+        <div class="wrap faq">
+          <div class="faq-copy" data-motion>
+            <h2 id="mini-faq-title">Agent settings and controls.</h2>
+            <details v-for="(question, index) in questions" :key="question.title" name="scalemiq-agent-settings" :open="index === 0">
+              <summary>{{ question.title }}<span class="faq-toggle" aria-hidden="true"></span></summary>
+              <p>{{ question.text }}</p>
+            </details>
+            <a href="#mini-demo" class="faq-link">See how support works <span aria-hidden="true">&#8594;</span></a>
+          </div>
+          <img class="faq-photo" :src="assets + 'scalemiq-settings-user-approved.png'" width="1254" height="1254" alt="" loading="lazy" decoding="async" data-motion />
+        </div>
+      </section>
+      <section id="mini-setup" class="setup-section" aria-labelledby="mini-setup-title"><div class="wrap setup">
+        <h2 id="mini-setup-title" ref="setupHeading" data-letter-motion data-letter-repeat aria-label="Get started quickly">
+          <template v-for="(word, index) in ['Get', 'started', 'quickly']" :key="index">
+            <span class="case-word" aria-hidden="true"><span v-for="(letter, column) in [...word]" :key="column" class="case-letter" :style="{ '--letter-delay': (index * 65 + column * 22) + 'ms' }">{{ letter }}</span></span><span v-if="index < 2" aria-hidden="true">{{ ' ' }}</span>
+          </template>
+        </h2>
         <p>Start with one set of questions. Test your answers, then launch when you’re ready.</p>
-        <RouterLink to="/signup" class="pill">Create a workspace <span aria-hidden="true">↗</span></RouterLink>
+        <RouterLink to="/signup" class="setup-cta">Create a workspace <span aria-hidden="true">&#8594;</span></RouterLink>
         <div class="setup-grid">
-          <article class="dark" data-motion><h3>Start in your workspace</h3><p>Build an agent and add your first knowledge source.</p><img :src="assets + 'setup-cloud.svg'" width="636" height="385" alt="" loading="lazy" /></article>
-          <article class="sage" data-motion><h3>Connect your tools</h3><p>See which integrations are available in your workspace settings.</p><img :src="assets + 'setup-self-host.svg'" width="636" height="385" alt="" loading="lazy" /></article>
+          <article class="dark" data-motion><h3>Start in your workspace</h3><p>Build an AI agent and add your help articles, FAQs, or policies. Test how it answers common customer questions before adding the chat widget to your site.</p><img :src="assets + 'setup-orbits-dark.svg'" width="794" height="729" alt="" loading="lazy" /></article>
+          <article class="sage" data-motion><h3>Connect your tools</h3><p>Connect WhatsApp, Messenger, or Instagram to bring conversations into one shared inbox. Your team can see what the AI already said and take over when needed.</p><img :src="assets + 'setup-orbits-sage.svg'" width="794" height="729" alt="" loading="lazy" /></article>
         </div>
+      </div></section>
+      <section id="mini-close" aria-labelledby="mini-close-title">
+        <div class="wrap closing">
+          <h2 id="mini-close-title" ref="closingHeading" data-letter-motion data-letter-repeat aria-label="Make every support conversation count.">
+            <template v-for="(word, index) in ['Make', 'every', 'support', 'conversation', 'count.']" :key="index">
+              <span class="case-word" aria-hidden="true"><span v-for="(letter, column) in [...word]" :key="column" class="case-letter" :style="{ '--letter-delay': (index * 70 + column * 20) + 'ms' }">{{ letter }}</span></span><span v-if="index < 4" aria-hidden="true">{{ ' ' }}</span>
+            </template>
+          </h2>
+          <div class="closing-actions" data-motion data-feature-motion>
+            <p>Connect your knowledge and give customers a better place to ask for help.</p>
+            <RouterLink class="pill" to="/signup">Get started <span aria-hidden="true">&#8594;</span></RouterLink>
+          </div>
+        </div>
+          <div class="closing-phone-crop" aria-hidden="true">
+            <div class="closing-handset" data-motion data-feature-motion>
+              <div class="closing-handset-buttons"></div>
+              <div class="closing-handset-screen">
+                <span class="closing-handset-camera"></span>
+                <span class="wordmark closing-handset-logo">Scalemiq<span>mini</span></span>
+              </div>
+            </div>
+          </div>
       </section>
-      <section id="mini-guides" class="wrap guides"><h2 data-motion>Guides for getting started.</h2>
-        <div class="guide-grid"><article v-for="guide in guides" :key="guide.title" data-motion><img :src="assets + guide.art" width="636" height="385" alt="" loading="lazy" /><details><summary>{{ guide.title }}</summary><p>{{ guide.text }}</p></details></article></div>
-      </section>
-      <section class="gray"><div class="wrap closing" data-motion><div><h2>Make every support conversation count.</h2><p>Connect your knowledge and give customers a better place to ask for help.</p><RouterLink class="pill" to="/signup">Get started <span aria-hidden="true">↗</span></RouterLink></div><img :src="assets + 'closing-phone.svg'" width="340" height="340" alt="" loading="lazy" /></div></section>
     </main>
-    <footer class="wrap footer"><RouterLink to="/" class="wordmark">Scalemiq<span>mini</span></RouterLink><a href="#mini-product">Product</a><a href="#mini-guides">Resources</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><RouterLink to="/login">Sign in</RouterLink></footer>
+    <footer class="wrap footer"><RouterLink to="/" class="wordmark">Scalemiq<span>mini</span></RouterLink><a href="#mini-product">Product</a><a href="#mini-setup">Resources</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><RouterLink to="/login">Sign in</RouterLink></footer>
   </div>
 </template>
 

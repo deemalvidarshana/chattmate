@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="794" height="729" viewBox="0 0 794 729">
+<defs><linearGradient id="arc" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#31b95e" stop-opacity="0"/><stop offset="1" stop-color="#31b95e" stop-opacity=".64"/></linearGradient></defs>
+<path d="M794 293C630 301 481 394 422 573" fill="none" stroke="url(#arc)" stroke-width="1.2"/>
+<path d="M794 433C647 446 531 580 538 729" fill="none" stroke="#36d665" stroke-width="1.2"/>
+<path d="M794 533C699 550 633 630 638 729H794Z" fill="#555e55"/>
+<path d="M794 533C699 550 633 630 638 729" fill="none" stroke="#3bda6f" stroke-width="1.2"/>
+<circle cx="569" cy="378" r="45" fill="#1d2e24"/><circle cx="569" cy="378" r="5" fill="#42e479"/>
+<circle cx="594" cy="544" r="5" fill="#42e479"/><circle cx="639" cy="694" r="12" fill="#fff" opacity=".17"/><circle cx="639" cy="694" r="5" fill="#fff"/></svg>
