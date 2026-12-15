@@ -36,6 +36,54 @@ const capabilities = [
 const strip = ref<HTMLElement>()
 const stripInView = ref(false)
 const stripPaused = ref(false)
+const stripViewport = ref<HTMLElement>()
+let stripFrame = 0
+let stripTime = 0
+let stripPosition = 0
+let stripHeld = false
+let stripGesture = 0
+let stripX = 0
+let stripFrom = 0
+function stripTick(now:number) {
+  const el = stripViewport.value
+  if (!el || !stripInView.value) { stripTime=0; return }
+  const lap = el.firstElementChild?.firstElementChild?.getBoundingClientRect().width || 0
+  if (stripPaused.value || stripHeld || el.matches(':hover,:focus') || now < stripGesture || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    stripPosition = el.scrollLeft
+    stripTime = now
+  } else {
+    if (!stripTime) stripPosition = el.scrollLeft
+    stripPosition += Math.min(35,now-(stripTime||now)) * .039
+    if (lap && stripPosition >= lap) stripPosition -= lap
+    el.scrollLeft = stripPosition
+    stripTime = now
+  }
+  stripFrame = requestAnimationFrame(stripTick)
+}
+function syncStrip(isVisible:boolean) {
+  stripInView.value=isVisible
+  if (stripFrame) cancelAnimationFrame(stripFrame)
+  stripTime=0
+  if (isVisible) stripFrame=requestAnimationFrame(stripTick)
+}
+function beginStripDrag(e:PointerEvent) {
+  stripGesture=performance.now()+2800
+  if (e.pointerType!=='mouse' || e.button!==0 || !stripViewport.value) return
+  stripHeld=true
+  stripX=e.clientX
+  stripFrom=stripViewport.value.scrollLeft
+  stripViewport.value.setPointerCapture(e.pointerId)
+}
+function moveStripDrag(e:PointerEvent) {
+  if(stripHeld && stripViewport.value) stripViewport.value.scrollLeft=stripFrom+stripX-e.clientX
+}
+function endStripDrag() { stripHeld=false; stripGesture=performance.now()+1400 }
+function keyStrip(e:KeyboardEvent) {
+  if (!stripViewport.value || !['ArrowLeft','ArrowRight'].includes(e.key)) return
+  e.preventDefault()
+  stripGesture=performance.now()+1400
+  stripViewport.value.scrollBy({left:e.key==='ArrowLeft'?-162:162,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+}
 let stripObserver: IntersectionObserver | undefined
 const benefits = [
  ['Answer from your own information', 'Add PDFs and website links so your agent can answer questions using the sources you choose.'],
@@ -71,9 +119,9 @@ const controls = [
  {name:'Choose how you deploy',text:'Use the cloud version or self-host in your own environment.'},
 ]
 const resources = [
- {name:'Prepare your knowledge base',text:'Start with current help pages and policy documents. Remove duplicates and use clear names for each source.',image:'/home/reference-phone.webp'},
- {name:'Test with real questions',text:'Pick a few questions your team hears often. Compare the AI’s answers with the sources it should use.',image:'/home/reference-team.webp'},
- {name:'Plan a human handoff',text:'Decide which questions should go to your team and what context they will need to help.',image:'/home/reference-shop.webp'},
+ {name:'Prepare your knowledge base',text:'Start with current help pages and policy documents. Remove duplicates and use clear names for each source.',image:'/home/guide-scene-0.svg'},
+ {name:'Test with real questions',text:'Pick a few questions your team hears often. Compare the AI’s answers with the sources it should use.',image:'/home/guide-scene-1.svg'},
+ {name:'Plan a human handoff',text:'Decide which questions should go to your team and what context they will need to help.',image:'/home/guide-scene-2.svg'},
 ]
 const manifestoText = 'Bring your knowledge, AI answers and human support together in one conversation, from the first question to the final reply.'
 const metricsTrack = ref<HTMLElement>()
@@ -129,6 +177,7 @@ const resourcePanel = ref(-1)
 const root = ref<HTMLElement>()
 const video = ref<HTMLVideoElement>()
 const videoOpened = ref(false)
+let heroPreviewObserver: IntersectionObserver | undefined
 const activeStep = computed(() => steps[step.value])
 let observer: IntersectionObserver | undefined
 let previousTitle = ''
@@ -136,17 +185,41 @@ let previousTitle = ''
 function moveCases(direction:number) {
   const track = carousel.value
   if (!track) return
-  const stride = (track.firstElementChild?.getBoundingClientRect().width || 306) + (window.innerWidth <= 660 ? 13 : 24)
+  const stride = (track.firstElementChild?.getBoundingClientRect().width || 306) + (24)
   track.scrollTo({ left: track.scrollLeft + direction * stride, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
+function pauseHeroPreview() {
+  if (videoOpened.value) return
+  video.value?.pause()
+}
+function watchHeroPreview() {
+  const player = video.value
+  if (!player || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  player.muted = true
+  heroPreviewObserver = new IntersectionObserver(([entry]) => {
+    if (videoOpened.value) return
+    if (!entry?.isIntersecting) { pauseHeroPreview(); return }
+    player.play().catch(() => { /* Keep the poster and playable overlay on restricted devices. */ })
+  }, {threshold:.35})
+  heroPreviewObserver.observe(player)
+}
 async function playOverview() {
+  const player = video.value
+  if (!player) return
+  heroPreviewObserver?.disconnect()
+  pauseHeroPreview()
   videoOpened.value = true
-  try { await video.value?.play() } catch { video.value?.focus() }
+  player.loop = false
+  if (player.readyState > 0) player.currentTime = 0
+  player.defaultMuted = false
+  player.muted = false
+  try { await player.play() } catch { player.focus() }
 }
 onMounted(() => {
+  watchHeroPreview()
   window.addEventListener('pointerdown',closeNavOutside)
   if (strip.value && 'IntersectionObserver' in window) {
-    stripObserver = new IntersectionObserver(([entry]) => { stripInView.value = entry?.isIntersecting ?? false }, {threshold:.15})
+    stripObserver = new IntersectionObserver(([entry]) => { syncStrip(entry?.isIntersecting ?? false) }, {threshold:.15})
     stripObserver.observe(strip.value)
   } else stripInView.value = true
   observeMetrics()
@@ -161,10 +234,10 @@ onMounted(() => {
       if (entry.isIntersecting) { entry.target.classList.add('revealed'); observer?.unobserve(entry.target) }
     }
   }, {threshold:.12})
-  const belowFold = root.value.querySelectorAll('[data-reveal]')
+  const belowFold = root.value.querySelectorAll('[data-reveal], [data-heading]')
   belowFold.forEach(el => { if (el.getBoundingClientRect().top >= window.innerHeight) { el.classList.add('awaiting'); observer?.observe(el) } })
 })
-onUnmounted(() => { window.removeEventListener("pointerdown",closeNavOutside); window.removeEventListener("resize",syncCases); workflowObserver?.disconnect(); if(workflowTimer !== undefined) window.clearInterval(workflowTimer); numberObserver?.disconnect(); cancelAnimationFrame(countFrame); stripObserver?.disconnect(); observer?.disconnect(); document.title = previousTitle })
+onUnmounted(() => { heroPreviewObserver?.disconnect(); window.removeEventListener("pointerdown",closeNavOutside); window.removeEventListener("resize",syncCases); workflowObserver?.disconnect(); if(workflowTimer !== undefined) window.clearInterval(workflowTimer); numberObserver?.disconnect(); cancelAnimationFrame(countFrame); stripObserver?.disconnect(); cancelAnimationFrame(stripFrame); observer?.disconnect(); document.title = previousTitle })
 </script>
 
 <template>
@@ -196,22 +269,27 @@ onUnmounted(() => { window.removeEventListener("pointerdown",closeNavOutside); w
     <section id="overview" class="hero shell">
       <h1 aria-label="Better support starts with better answers.">
         <span v-for="(line,lineIndex) in heroLines" :key="line" class="hero-line" aria-hidden="true">
-          <span v-for="(word,index) in line.split(' ')" :key="index" class="hero-word" :style="{ '--word-delay': (lineIndex*3+index)*65+'ms' }">{{ word }}{{ index < line.split(' ').length - 1 ? ' ' : '' }}</span>
+          <span v-for="(word,index) in line.split(' ')" :key="index" class="hero-word">
+            <span v-for="(letter,i) in word" :key="i" class="hero-letter" :style="{ '--letter-delay': (lineIndex*19+line.split(' ').slice(0,index).join('').length+i)*15+'ms' }">{{ letter }}</span>{{ index < line.split(' ').length - 1 ? ' ' : '' }}
+          </span>
         </span>
       </h1>
       <p>Put your company’s knowledge to work. Give customers clear answers in chat, and bring in your team when they need a human.</p>
       <RouterLink class="btn" to="/signup">Get started <span>→</span></RouterLink>
       <div class="video-shell">
-        <video ref="video" :controls="videoOpened" playsinline preload="none" poster="/home/reference-hero.webp" aria-label="Scalemiq mini product overview">
+        <video ref="video" :controls="videoOpened" :muted="!videoOpened" :loop="!videoOpened" playsinline preload="metadata" poster="/home/scalemiq-demo-hd.webp" aria-label="Scalemiq mini product overview" tabindex="-1">
+          <source src="/home/scalemiq-demo-hd.mp4" type="video/mp4"/>
           <source src="/home/scalemiq-overview.webm" type="video/webm"/>
-          <a href="/home/scalemiq-overview.webm">Download overview video</a>
+          <a href="/home/scalemiq-demo-hd.mp4">Download overview video</a>
         </video>
-        <button v-if="!videoOpened" class="play" type="button" aria-label="Play overview video" @click="playOverview">▶</button>
+        <button v-if="!videoOpened" class="play" type="button" aria-label="Play overview video" @click="playOverview">
+          <span class="hero-play-icon" aria-hidden="true"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><path d="M6 3.8a.9.9 0 0 1 1.4-.8l10 6.2a.9.9 0 0 1 0 1.6l-10 6.2a.9.9 0 0 1-1.4-.8z"/></svg></span>
+        </button>
       </div>
     </section>
     <section ref="strip" class="proof shell" aria-label="How Scalemiq mini supports your team">
       <h2>Everything your support team needs in one place</h2>
-      <div id="feature-strip" class="proof-window" :class="{ 'proof-running': stripInView && !stripPaused }">
+      <div id="feature-strip" ref="stripViewport" class="proof-window" tabindex="0" role="region" aria-label="Scrollable product capabilities" @pointerdown="beginStripDrag" @pointermove="moveStripDrag" @pointerup="endStripDrag" @pointercancel="endStripDrag" @lostpointercapture="endStripDrag" @keydown="keyStrip">
         <div class="proof-track">
           <div v-for="group in 2" :key="group" class="proof-group" :aria-hidden="group===2?'true':undefined">
             <span v-for="item in capabilities" :key="item.label" class="proof-item">
@@ -224,15 +302,15 @@ onUnmounted(() => { window.removeEventListener("pointerdown",closeNavOutside); w
     </section>
     <section class="manifesto shell"><h2 :aria-label="manifestoText"><span v-for="(word,index) in manifestoText.split(' ')" :key="index" class="manifesto-word" :style="{ '--start': (40 + index * 1.45) + '%', '--end': (46 + index * 1.45) + '%' }">{{ word }}{{ ' ' }}</span></h2></section>
     <section class="strength">
-      <img class="strength-image" src="/home/reference-phone.webp" alt="" loading="lazy" width="887" height="443"/>
-      <div class="shell"><h2>Put your knowledge to work.</h2><p>Build a support experience around the questions your customers already ask.</p><div class="strength-grid"><article v-for="(item,index) in benefits" :key="item[0]" data-reveal :style="{ '--card-delay': (index * 95) + 'ms' }"><h3>{{ item[0] }}</h3><p>{{ item[1] }}</p></article></div></div>
+      <img class="strength-image" src="/home/strength-chat-scene.svg" alt="" loading="lazy" width="1100" height="700"/>
+      <div class="shell"><h2 data-heading aria-label="Put your knowledge to work."><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:0ms">P</span><span class="reveal-letter" style="--letter-delay:14ms">u</span><span class="reveal-letter" style="--letter-delay:28ms">t</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:42ms">y</span><span class="reveal-letter" style="--letter-delay:56ms">o</span><span class="reveal-letter" style="--letter-delay:70ms">u</span><span class="reveal-letter" style="--letter-delay:84ms">r</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:98ms">k</span><span class="reveal-letter" style="--letter-delay:112ms">n</span><span class="reveal-letter" style="--letter-delay:126ms">o</span><span class="reveal-letter" style="--letter-delay:140ms">w</span><span class="reveal-letter" style="--letter-delay:154ms">l</span><span class="reveal-letter" style="--letter-delay:168ms">e</span><span class="reveal-letter" style="--letter-delay:182ms">d</span><span class="reveal-letter" style="--letter-delay:196ms">g</span><span class="reveal-letter" style="--letter-delay:210ms">e</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:224ms">t</span><span class="reveal-letter" style="--letter-delay:238ms">o</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:252ms">w</span><span class="reveal-letter" style="--letter-delay:266ms">o</span><span class="reveal-letter" style="--letter-delay:280ms">r</span><span class="reveal-letter" style="--letter-delay:294ms">k</span><span class="reveal-letter" style="--letter-delay:308ms">.</span> </span></h2><p>Build a support experience around the questions your customers already ask.</p><div class="strength-grid"><article v-for="(item,index) in benefits" :key="item[0]" data-reveal :style="{ '--card-delay': (index * 95) + 'ms' }"><h3>{{ item[0] }}</h3><p>{{ item[1] }}</p></article></div></div>
     </section>
     <section class="stories metrics" aria-label="Scalemiq product walkthrough">
-      <h2>Meet customers where they need help.</h2>
-      <div ref="metricsTrack" class="metric-grid">
+      <h2 data-heading aria-label="Meet customers where they need help."><span v-for="(word,index) in ['Meet','customers','where','they','need','help.']" :key="word" class="qa-word" aria-hidden="true"><span v-for="(glyph,i) in word" :key="i" class="qa-letter" :style="{'--qa-delay':([0,4,13,18,22,26][index]+i)*14+'ms'}">{{ glyph }}</span>{{ index < 5 ? ' ' : '' }}</span></h2>
+      <div ref="metricsTrack" class="metric-grid" tabindex="0" role="region" aria-label="Product facts cards">
         <article class="metric-card metric-input">
           <div><p class="metric-kicker">Knowledge sources</p><h3><strong>2</strong> source types in the demo</h3><p>PDF documents and website URLs.</p></div>
-          <img src="/home/reference-phone.webp" alt="" loading="lazy" width="887" height="443"/>
+          <img src="/home/metric-knowledge.svg" alt="" loading="lazy" width="428" height="350"/>
         </article>
         <article class="metric-card metric-network">
           <svg viewBox="0 0 430 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -252,18 +330,13 @@ onUnmounted(() => { window.removeEventListener("pointerdown",closeNavOutside); w
       </div>
     </section>
     <section id="products" class="shell products">
-      <h2 data-reveal>The right tools for every conversation.</h2>
+      <h2 data-heading aria-label="The right tools for every conversation."><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:0ms">T</span><span class="reveal-letter" style="--letter-delay:14ms">h</span><span class="reveal-letter" style="--letter-delay:28ms">e</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:42ms">r</span><span class="reveal-letter" style="--letter-delay:56ms">i</span><span class="reveal-letter" style="--letter-delay:70ms">g</span><span class="reveal-letter" style="--letter-delay:84ms">h</span><span class="reveal-letter" style="--letter-delay:98ms">t</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:112ms">t</span><span class="reveal-letter" style="--letter-delay:126ms">o</span><span class="reveal-letter" style="--letter-delay:140ms">o</span><span class="reveal-letter" style="--letter-delay:154ms">l</span><span class="reveal-letter" style="--letter-delay:168ms">s</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:182ms">f</span><span class="reveal-letter" style="--letter-delay:196ms">o</span><span class="reveal-letter" style="--letter-delay:210ms">r</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:224ms">e</span><span class="reveal-letter" style="--letter-delay:238ms">v</span><span class="reveal-letter" style="--letter-delay:252ms">e</span><span class="reveal-letter" style="--letter-delay:266ms">r</span><span class="reveal-letter" style="--letter-delay:280ms">y</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:294ms">c</span><span class="reveal-letter" style="--letter-delay:308ms">o</span><span class="reveal-letter" style="--letter-delay:322ms">n</span><span class="reveal-letter" style="--letter-delay:336ms">v</span><span class="reveal-letter" style="--letter-delay:350ms">e</span><span class="reveal-letter" style="--letter-delay:364ms">r</span><span class="reveal-letter" style="--letter-delay:378ms">s</span><span class="reveal-letter" style="--letter-delay:392ms">a</span><span class="reveal-letter" style="--letter-delay:406ms">t</span><span class="reveal-letter" style="--letter-delay:420ms">i</span><span class="reveal-letter" style="--letter-delay:434ms">o</span><span class="reveal-letter" style="--letter-delay:448ms">n</span><span class="reveal-letter" style="--letter-delay:462ms">.</span> </span></h2>
       <div class="mosaic">
         <a v-for="(item,index) in solutions" :key="item.name" :href="['#workflow','#workflow','#workflow','#questions','#questions','#questions'][index]" class="product-tile" :class="'tile'+index" data-reveal :style="{ '--tile-delay': (index%2)*105+'ms' }">
-          <img v-if="index===0" class="product-photo" src="/home/reference-phone.webp" alt="" loading="lazy" width="887" height="443"/>
-          <div v-else-if="index===1" class="tile-thumbnails" aria-hidden="true">
-            <div class="thumb-track">
-              <div v-for="g in 2" :key="g"><span>Knowledge guide</span><span>Source checked</span><span>Answer in chat</span></div>
-            </div>
+          <img v-if="index!==1" class="product-photo product-art-v2" :src="'/home/tile-scene-'+index+'.svg'" alt="" loading="lazy" width="636" height="385"/>
+          <div v-else class="tile-thumbnails" aria-hidden="true">
+            <div class="thumb-track"><div v-for="g in 2" :key="g"><span><b>PDF</b> Billing help guide</span><span><b>✓</b> Source checked</span><span><b>AI</b> Answer in chat</span></div></div>
           </div>
-          <img v-else-if="index===2" class="product-photo" src="/home/reference-team.webp" alt="" loading="lazy" width="887" height="443"/>
-          <div v-else-if="index===3 || index===5" class="tile-device" aria-hidden="true"><b>{{index===3?'Team inbox':'Scalemiq mini'}}</b><span>{{index===3?'New handoff':'Workspace ready'}}</span><i></i><i></i><i></i></div>
-          <svg v-else class="tile-links" viewBox="0 0 410 300" fill="none" aria-hidden="true"><ellipse cx="260" cy="205" rx="149" ry="70" transform="rotate(-36 260 205)" stroke="#829a89" stroke-width="2"/><ellipse cx="260" cy="205" rx="149" ry="70" transform="rotate(31 260 205)" stroke="#829a89" stroke-width="2"/><circle cx="260" cy="205" r="29" fill="#263f31"/><circle cx="143" cy="177" r="12" fill="#dbe5db"/><circle cx="364" cy="125" r="13" fill="#748e79"/><circle cx="338" cy="266" r="12" fill="#a6bca8"/></svg>
           <div class="product-copy"><h3>{{ item.name }}</h3><p>{{ item.text }}</p></div>
           <span class="tile-arrow" aria-hidden="true">↗</span>
         </a>
@@ -272,7 +345,7 @@ onUnmounted(() => { window.removeEventListener("pointerdown",closeNavOutside); w
     <section id="workflow" class="gray" ref="workflowZone">
       <div class="shell workflow" data-reveal>
         <div class="workflow-copy">
-          <h2>See how support works.</h2>
+          <h2 data-heading aria-label="See how support works."><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:0ms">S</span><span class="reveal-letter" style="--letter-delay:14ms">e</span><span class="reveal-letter" style="--letter-delay:28ms">e</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:42ms">h</span><span class="reveal-letter" style="--letter-delay:56ms">o</span><span class="reveal-letter" style="--letter-delay:70ms">w</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:84ms">s</span><span class="reveal-letter" style="--letter-delay:98ms">u</span><span class="reveal-letter" style="--letter-delay:112ms">p</span><span class="reveal-letter" style="--letter-delay:126ms">p</span><span class="reveal-letter" style="--letter-delay:140ms">o</span><span class="reveal-letter" style="--letter-delay:154ms">r</span><span class="reveal-letter" style="--letter-delay:168ms">t</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:182ms">w</span><span class="reveal-letter" style="--letter-delay:196ms">o</span><span class="reveal-letter" style="--letter-delay:210ms">r</span><span class="reveal-letter" style="--letter-delay:224ms">k</span><span class="reveal-letter" style="--letter-delay:238ms">s</span><span class="reveal-letter" style="--letter-delay:252ms">.</span> </span></h2>
           <div class="step-list" aria-label="Product walkthrough steps">
             <div v-for="(item,index) in steps" :key="item.name" :class="{'step-active':step===index}">
               <button type="button" :aria-expanded="step===index" :aria-controls="'workflow-step-'+index" @click="chooseStep(index)"><span>{{ index+1 }}.</span> {{ item.name }}</button>
@@ -285,7 +358,7 @@ onUnmounted(() => { window.removeEventListener("pointerdown",closeNavOutside); w
           <div class="device">
             <div class="notch" aria-hidden="true"></div>
             <div class="device-bar" aria-hidden="true"><span>9:41</span><span>▮▮▮</span></div>
-            <Transition name="screen-shift" mode="out-in">
+            <div class="phone-pages"><Transition name="screen-shift">
               <div :key="step" class="screen">
                 <div class="demo-app"><small>Scalemiq mini</small><span aria-hidden="true">≡</span></div>
                 <template v-if="step===0"><div class="demo-section-title">Knowledge sources</div><div class="demo-source"><span>PDF</span><div><b>{{activeStep.line}}</b><small>{{activeStep.sub}}</small></div><i>✓</i></div><div class="demo-source"><span>URL</span><div><b>Company help centre</b><small>Website</small></div><i>✓</i></div></template>
@@ -293,31 +366,31 @@ onUnmounted(() => { window.removeEventListener("pointerdown",closeNavOutside); w
                 <template v-else-if="step===2"><div class="demo-section-title">Website chat</div><div class="demo-bubble outgoing">Where can I find my invoice?</div><div class="demo-bubble incoming">{{activeStep.line}}</div><div class="demo-source"><span>PDF</span><div><b>{{activeStep.sub}}</b><small>Knowledge base</small></div><i>✓</i></div></template>
                 <template v-else><div class="demo-section-title">Team inbox</div><div class="demo-source"><span>↗</span><div><b>{{activeStep.line}}</b><small>{{activeStep.sub}}</small></div><i>✓</i></div><div class="demo-bubble incoming">I can take it from here.</div></template>
               </div>
-            </Transition>
+            </Transition></div>
           </div>
         </div>
       </div>
     </section>
     <section class="gray">
       <div class="shell case-section" id="support-example">
-        <h2 data-reveal>Support in action.</h2>
+        <h2 data-heading aria-label="Support in action."><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:0ms">S</span><span class="reveal-letter" style="--letter-delay:14ms">u</span><span class="reveal-letter" style="--letter-delay:28ms">p</span><span class="reveal-letter" style="--letter-delay:42ms">p</span><span class="reveal-letter" style="--letter-delay:56ms">o</span><span class="reveal-letter" style="--letter-delay:70ms">r</span><span class="reveal-letter" style="--letter-delay:84ms">t</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:98ms">i</span><span class="reveal-letter" style="--letter-delay:112ms">n</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:126ms">a</span><span class="reveal-letter" style="--letter-delay:140ms">c</span><span class="reveal-letter" style="--letter-delay:154ms">t</span><span class="reveal-letter" style="--letter-delay:168ms">i</span><span class="reveal-letter" style="--letter-delay:182ms">o</span><span class="reveal-letter" style="--letter-delay:196ms">n</span><span class="reveal-letter" style="--letter-delay:210ms">.</span> </span></h2>
         <div class="case-grid">
           <article class="case-copy" data-reveal><span>ILLUSTRATIVE WORKFLOW</span><h3>Take a billing question from first reply to human handoff.</h3><p>A customer asks where to find an invoice. The agent checks the billing guide. If the invoice still isn’t there, your team picks up the same conversation.</p><a href="#workflow">See the walkthrough <span aria-hidden="true">↗</span></a></article>
           <article class="case-outcome case-one" data-reveal><span>AI answer</span><b>01</b><span>Find the answer in your guide</span></article>
           <article class="case-outcome light case-two" data-reveal><span>Team handoff</span><b>02</b><span>Continue with the full conversation</span></article>
-          <img class="case-photo" src="/home/reference-team.webp" alt="" width="887" height="444" loading="lazy" data-reveal/>
+          <img class="case-photo" src="/home/case-billing-scene.svg" alt="" width="284" height="526" loading="lazy" data-reveal/>
         </div>
       </div>
     </section>
     <section id="use-cases" class="gray"><div class="shell industries" data-reveal>
-      <div class="section-head"><h2>Use cases.</h2><div>
+      <div class="section-head"><h2 data-heading aria-label="Use cases."><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:0ms">U</span><span class="reveal-letter" style="--letter-delay:14ms">s</span><span class="reveal-letter" style="--letter-delay:28ms">e</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:42ms">c</span><span class="reveal-letter" style="--letter-delay:56ms">a</span><span class="reveal-letter" style="--letter-delay:70ms">s</span><span class="reveal-letter" style="--letter-delay:84ms">e</span><span class="reveal-letter" style="--letter-delay:98ms">s</span><span class="reveal-letter" style="--letter-delay:112ms">.</span> </span></h2><div>
         <button class="circle-btn" type="button" aria-label="Previous use cases" aria-controls="home-use-case-cards" :disabled="atCaseStart" @click="moveCases(-1)">←</button>
         <button class="circle-btn" type="button" aria-label="Next use cases" aria-controls="home-use-case-cards" :disabled="atCaseEnd" @click="moveCases(1)">→</button>
       </div></div>
       <div id="home-use-case-cards" ref="carousel" class="industry-row" tabindex="0" aria-label="Use case cards" @scroll.passive="syncCases">
         <article v-for="(item,index) in useCases" :key="item.name">
           <a class="case-image-link" :href="index===0 || index===3 ? '#workflow' : '#questions'" :aria-label="'Explore '+item.name">
-            <img :src="item.image" alt="" loading="lazy" width="600" height="600"/><span aria-hidden="true">+</span>
+            <img :src="item.image" alt="" loading="lazy" width="600" height="600"/><span class="case-explore" aria-hidden="true">Explore more &#8599;</span>
           </a>
           <h3>{{item.name}}</h3><p>{{item.text}}</p>
         </article>
@@ -325,17 +398,17 @@ onUnmounted(() => { window.removeEventListener("pointerdown",closeNavOutside); w
     </div></section>
     <section id="questions" class="shell questions">
       <div class="questions-copy" data-reveal>
-        <h2>Choose how your agent works.</h2>
+        <h2 data-heading aria-label="Choose how your agent works."><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:0ms">C</span><span class="reveal-letter" style="--letter-delay:14ms">h</span><span class="reveal-letter" style="--letter-delay:28ms">o</span><span class="reveal-letter" style="--letter-delay:42ms">o</span><span class="reveal-letter" style="--letter-delay:56ms">s</span><span class="reveal-letter" style="--letter-delay:70ms">e</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:84ms">h</span><span class="reveal-letter" style="--letter-delay:98ms">o</span><span class="reveal-letter" style="--letter-delay:112ms">w</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:126ms">y</span><span class="reveal-letter" style="--letter-delay:140ms">o</span><span class="reveal-letter" style="--letter-delay:154ms">u</span><span class="reveal-letter" style="--letter-delay:168ms">r</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:182ms">a</span><span class="reveal-letter" style="--letter-delay:196ms">g</span><span class="reveal-letter" style="--letter-delay:210ms">e</span><span class="reveal-letter" style="--letter-delay:224ms">n</span><span class="reveal-letter" style="--letter-delay:238ms">t</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:252ms">w</span><span class="reveal-letter" style="--letter-delay:266ms">o</span><span class="reveal-letter" style="--letter-delay:280ms">r</span><span class="reveal-letter" style="--letter-delay:294ms">k</span><span class="reveal-letter" style="--letter-delay:308ms">s</span><span class="reveal-letter" style="--letter-delay:322ms">.</span> </span></h2>
         <div v-for="(item,index) in controls" :key="item.name" class="question" :class="{'question-open':privacyPanel===index}">
           <button type="button" :aria-expanded="privacyPanel===index" :aria-controls="'home-question-'+index" @click="privacyPanel=privacyPanel===index?-1:index">{{ item.name }} <span aria-hidden="true">{{privacyPanel===index?'−':'+'}}</span></button>
           <div :id="'home-question-'+index" class="question-body" :aria-hidden="privacyPanel!==index"><div><p>{{ item.text }}</p></div></div>
         </div>
       </div>
-      <img src="/home/reference-shop.webp" alt="" loading="lazy" width="887" height="444" data-reveal/>
+      <img src="/home/questions-settings.svg" alt="" loading="lazy" width="526" height="526" data-reveal/>
     </section>
-    <section id="get-started" class="gray"><div class="shell quick" data-reveal><div class="quick-intro"><h2>Get started quickly.</h2><p>Choose how to run your chatbot, then connect the knowledge your team already uses.</p><a class="btn" href="#workflow">See the walkthrough <span aria-hidden="true">↗</span></a></div><div class="quick-grid"><article><img src="/home/reference-team.webp" alt="" loading="lazy" width="720" height="480"/><div class="quick-copy"><h3>Use the cloud app</h3><p>Create a workspace and add your first knowledge source.</p><RouterLink to="/signup">Create a workspace <span aria-hidden="true">↗</span></RouterLink></div></article><article><img src="/home/reference-phone.webp" alt="" loading="lazy" width="720" height="480"/><div class="quick-copy"><h3>Self-host your agent</h3><p>Run Scalemiq mini in your own environment if you need control of your deployment.</p><a href="#questions">Explore setup options <span aria-hidden="true">↗</span></a></div></article></div></div></section>
-    <section id="resources" class="gray"><div class="shell resources" data-reveal><div class="resource-head"><h2>Guides for getting started.</h2><a class="btn" href="#guide-list">Browse the guides <span aria-hidden="true">↘</span></a></div><div class="resource-grid" id="guide-list"><article v-for="(item,index) in resources" :key="item.name"><img :src="item.image" alt="" loading="lazy" width="720" height="480"/><h3>{{ item.name }}</h3><button type="button" :aria-expanded="resourcePanel===index" :aria-controls="'guide-'+index" @click="resourcePanel=resourcePanel===index?-1:index">{{resourcePanel===index?'Hide guide':'Read guide'}} <span aria-hidden="true">↗</span></button><span class="resource-tag">{{ ['Knowledge base','Testing','Launch'][index] }}</span><p :id="'guide-'+index" v-show="resourcePanel===index">{{ item.text }}</p></article></div></div></section>
-    <section class="gray closing-wrap"><div class="shell closing" data-reveal><div class="closing-copy"><h2>Make every<br class="closing-break"/> support conversation<br class="closing-break"/> count.</h2><p>Give customers answers from the information you already have. Start with a knowledge source, test the responses and launch when you’re ready.</p><RouterLink class="btn" to="/signup">Get started <span aria-hidden="true">↗</span></RouterLink></div><img src="/home/reference-phone.webp" alt="" loading="lazy" width="720" height="480"/></div></section>
+    <section id="get-started" class="gray"><div class="shell quick" data-reveal><div class="quick-intro"><h2 data-heading aria-label="Get started quickly."><span v-for="(word,index) in ['Get','started','quickly.']" :key="word" class="qa-word" aria-hidden="true"><span v-for="(glyph,i) in word" :key="i" class="qa-letter" :style="{'--qa-delay':([0,3,10][index]+i)*16+'ms'}">{{ glyph }}</span>{{ index < 2 ? ' ' : '' }}</span></h2><p>Choose how to run your chatbot, then connect the knowledge your team already uses.</p><a class="btn" href="#workflow">See the walkthrough <span aria-hidden="true">↗</span></a></div><div class="quick-grid"><article><img src="/home/setup-cloud.svg" alt="" loading="lazy" width="636" height="583"/><div class="quick-copy"><h3>Use the cloud app</h3><p>Create a workspace and add your first knowledge source.</p><RouterLink to="/signup">Create a workspace <span aria-hidden="true">↗</span></RouterLink></div></article><article><img src="/home/setup-self-host.svg" alt="" loading="lazy" width="636" height="583"/><div class="quick-copy"><h3>Self-host your agent</h3><p>Run Scalemiq mini in your own environment if you need control of your deployment.</p><a href="#questions">Explore setup options <span aria-hidden="true">↗</span></a></div></article></div></div></section>
+    <section id="resources" class="gray"><div class="shell resources" data-reveal><div class="resource-head"><h2 data-heading aria-label="Guides for getting started."><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:0ms">G</span><span class="reveal-letter" style="--letter-delay:14ms">u</span><span class="reveal-letter" style="--letter-delay:28ms">i</span><span class="reveal-letter" style="--letter-delay:42ms">d</span><span class="reveal-letter" style="--letter-delay:56ms">e</span><span class="reveal-letter" style="--letter-delay:70ms">s</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:84ms">f</span><span class="reveal-letter" style="--letter-delay:98ms">o</span><span class="reveal-letter" style="--letter-delay:112ms">r</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:126ms">g</span><span class="reveal-letter" style="--letter-delay:140ms">e</span><span class="reveal-letter" style="--letter-delay:154ms">t</span><span class="reveal-letter" style="--letter-delay:168ms">t</span><span class="reveal-letter" style="--letter-delay:182ms">i</span><span class="reveal-letter" style="--letter-delay:196ms">n</span><span class="reveal-letter" style="--letter-delay:210ms">g</span> </span><span class="reveal-word" aria-hidden="true"><span class="reveal-letter" style="--letter-delay:224ms">s</span><span class="reveal-letter" style="--letter-delay:238ms">t</span><span class="reveal-letter" style="--letter-delay:252ms">a</span><span class="reveal-letter" style="--letter-delay:266ms">r</span><span class="reveal-letter" style="--letter-delay:280ms">t</span><span class="reveal-letter" style="--letter-delay:294ms">e</span><span class="reveal-letter" style="--letter-delay:308ms">d</span><span class="reveal-letter" style="--letter-delay:322ms">.</span> </span></h2><a class="btn" href="#guide-list">Browse guides <span aria-hidden="true">↘</span></a></div><div class="resource-grid" id="guide-list"><article v-for="(item,index) in resources" :key="item.name"><button type="button" class="guide-art-btn" :aria-label="(resourcePanel===index?'Hide guide: ':'Read guide: ')+item.name" :aria-expanded="resourcePanel===index" :aria-controls="'guide-'+index" @click="resourcePanel=resourcePanel===index?-1:index"><img :src="item.image" alt="" loading="lazy" width="636" height="385"/><span class="guide-art-badge" aria-hidden="true">{{resourcePanel===index?'Hide guide':'Read guide'}} &#8599;</span></button><h3>{{ item.name }}</h3><span class="resource-tag">{{ ['Knowledge base','Testing','Launch'][index] }}</span><p :id="'guide-'+index" v-show="resourcePanel===index">{{ item.text }}</p></article></div></div></section>
+    <section class="gray closing-wrap"><div class="shell closing" data-reveal><div class="closing-copy"><h2 aria-label="Make every support conversation count."><span aria-hidden="true"><span class="closing-ink" style="--ink-start:29%;--ink-end:39%">Make every</span><br class="closing-break"/> <span class="closing-ink" style="--ink-start:34%;--ink-end:44%">support conversation</span><br class="closing-break"/> <span class="closing-ink" style="--ink-start:40%;--ink-end:50%">count.</span></span></h2><p>Connect a knowledge source, test the answers and launch your support agent when ready.</p><RouterLink class="btn" to="/signup">Get started <span aria-hidden="true">↗</span></RouterLink></div><img src="/home/closing-phone.svg" alt="" loading="lazy" width="340" height="340"/></div></section>
   </main>
   <footer class="footer"><div class="shell footer-shell"><p class="footer-statement">Better answers.<br/> Better support.</p><nav class="footer-groups" aria-label="Footer navigation"><div><h2>Product</h2><a href="#overview">Overview</a><a href="#products">Features</a><a href="#workflow">Walkthrough</a></div><div><h2>Use cases</h2><a href="#use-cases">Explore use cases</a><a href="#support-example">Support example</a></div><div><h2>Setup</h2><a href="#get-started">Hosting options</a><a href="#questions">Setup questions</a></div><div><h2>Resources</h2><a href="#resources">Getting started guides</a></div><div><h2>Help</h2><a href="#questions">Common questions</a><a href="#guide-list">Read a guide</a></div><div><h2>Legal</h2><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></div><div><h2>Your account</h2><RouterLink to="/login">Log in</RouterLink><RouterLink to="/signup">Get started</RouterLink></div></nav><div class="footer-end"><RouterLink to="/" class="brand" aria-label="Scalemiq mini home">Scalemiq <span>mini</span></RouterLink><a href="#overview">Back to top <span aria-hidden="true">↑</span></a></div><p class="footer-note">Scalemiq mini · AI customer support</p></div></footer>
 </div>
@@ -680,4 +753,16 @@ onUnmounted(() => { window.removeEventListener("pointerdown",closeNavOutside); w
 @media(max-width:660px){.ref-home .top .brand{font-size:19px}.ref-home .nav-mobile span:first-child{display:none}.ref-home .nav-mobile span:last-child{font-size:23px}.ref-home .top .nav-actions>.btn{height:38px;min-height:38px;padding:0 11px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){.nav-panel{animation:none}.nav-trigger svg{transition:none}}
 .footer{background:#f5f5f5;color:#1a1a1a;font-family:Arial,sans-serif}.footer-shell{width:min(100% - 96px,1296px);padding-top:65px;min-height:843px}.footer .footer-statement{font-size:clamp(34px,3.2vw,48.6px);line-height:1;letter-spacing:-.055em;font-weight:600;max-width:526px;min-height:146px;color:#1a1a1a}.footer-groups{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:24px;margin-top:81px;min-height:385px}.footer-groups>div{display:flex;flex-direction:column;align-items:flex-start;gap:12px}.footer .footer-groups h2{font:600 14px/18px Arial,sans-serif;letter-spacing:0;color:#656261;margin:0 0 14px}.footer-groups a,.footer-end>a:last-child{font-size:14px;line-height:1.3}.footer-end{display:flex;justify-content:space-between;align-items:center;padding:26px 0 20px;border-top:1px solid #dadada}.footer .footer-note{border-top:1px solid #dadada;padding:20px 0 24px;color:#656261;font-size:13px}@media(max-width:860px){.footer-shell{width:calc(100% - 34px);min-height:0;padding-top:50px}.footer .footer-statement{min-height:0}.footer-groups{grid-template-columns:repeat(3,minmax(0,1fr));gap:29px 16px;margin:45px 0;min-height:0}}@media(max-width:420px){.footer-groups{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.quick-intro p{min-height:49px;font-size:16.2px;line-height:24.3px}.quick-intro .btn{margin-top:32px;min-height:43px;height:43px;width:172px;padding:0 14px;font-size:14px;font-weight:500;line-height:1.2}.quick-grid article{border-radius:12px}.quick-grid article:first-child{background:#1a1a1a}.quick-grid article::after{content:none}.quick-grid article img{object-position:center;object-fit:cover}.quick-grid .quick-copy h3{font-weight:500}.quick-grid .quick-copy a{font-size:14px}.quick .qa-word{display:inline-block;white-space:pre;clip-path:inset(-.12em -.04em -.13em)}.quick .qa-letter{display:inline-block}.quick [data-heading].awaiting:not(.revealed) .qa-letter{transform:translateY(108%)}.quick [data-heading].awaiting.revealed .qa-letter{animation:setup-letter-rise .68s cubic-bezier(.22,.75,.25,1) both;animation-delay:var(--qa-delay)}@keyframes setup-letter-rise{from{transform:translateY(108%)}to{transform:translateY(0)}}@media(max-width:660px){.quick-grid article img{object-fit:contain;object-position:center bottom}}@media(prefers-reduced-motion:reduce){.quick .qa-letter{transform:none!important;animation:none!important}}
+.ref-home .hero-line{white-space:nowrap;clip-path:inset(-.08em -.02em -.1em)}.ref-home .hero-word{animation:none;overflow:hidden;vertical-align:baseline}.hero-letter{display:inline-block;animation:hero-letter-up .72s cubic-bezier(.19,.79,.26,1) both;animation-delay:var(--letter-delay,0ms)}@keyframes hero-letter-up{from{transform:translateY(112%)}to{transform:translateY(0)}}.ref-home .hero .video-shell video{object-fit:contain;background:#16231c}.ref-home .hero .video-shell .play{position:absolute;inset:0;width:100%;height:100%;transform:none;scale:none;border:0;border-radius:0;background:transparent;backdrop-filter:none;display:grid;place-items:center;padding:0}.ref-home .hero .video-shell .play:focus-visible{outline-offset:-7px}.hero-play-icon{display:grid;place-items:center;width:61px;height:61px;border:1px solid #b8c5b9;border-radius:50%;background:#1a231ca6;backdrop-filter:blur(24px);color:#fff;transition:background .2s ease,scale .2s ease}.ref-home .hero .play:hover .hero-play-icon{background:#151b16;scale:1.06}@media(max-width:660px){.ref-home .hero h1{font-size:clamp(25px,8.6vw,52px);line-height:.98;letter-spacing:-.044em}.hero-play-icon{width:52px;height:52px}}@media(prefers-reduced-motion:reduce){.hero-letter{animation:none;transform:none}.hero-play-icon{transition:none}}
+.metric-grid{width:min(100% - 48px,1296px);gap:6px;container-type:inline-size}.metric-input{background:#dce3da}.metric-input img{height:68%;object-fit:cover;object-position:center bottom}.metric-input>div{padding:33px 25px}.metric-input>div>p:last-child{font-size:16px;margin-top:6px}.metric-input .metric-kicker{margin-bottom:16px}.metric-input h3 strong{font-weight:500}.metric-result{padding:37px 0}.metric-result>*:not(.metric-sr){margin-left:25px;margin-right:25px}.metric-count{font-size:clamp(54px,4.26vw,64.8px);line-height:1.1;margin:22px 0 16px}.metric-result .metric-kicker{color:#57e886}.metric-network p{bottom:35px;left:33px;max-width:259px;font-size:18.2px;line-height:1.5}.metric-network svg{object-fit:cover}.metrics .qa-word{display:inline-block;white-space:pre;clip-path:inset(-.12em -.04em -.13em)}.metrics .qa-letter{display:inline-block}.metrics [data-heading].awaiting:not(.revealed) .qa-letter{transform:translateY(108%)}.metrics [data-heading].awaiting.revealed .qa-letter{animation:setup-letter-rise .7s cubic-bezier(.22,.75,.25,1) both;animation-delay:var(--qa-delay)}@supports(animation-timeline:view()){@media(min-width:861px){.metric-grid{animation:metric-panels-refined linear both;animation-timeline:--metrics;animation-range:cover 15% cover 48%}.metric-input>div,.metric-result>*{width:calc((100cqw - 12px)/3 - 50px);box-sizing:content-box}.metric-input>div,.metric-input img,.metric-result>*,.metric-network p{animation:metric-ink-in linear both;animation-timeline:--metrics;animation-range:cover 26% cover 48%}}}@keyframes metric-panels-refined{from{grid-template-columns:minmax(0,0fr) minmax(0,1fr) minmax(0,0fr);gap:0}to{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:6px}}@keyframes metric-ink-in{from{opacity:0;transform:translateY(10%)}to{opacity:1;transform:translateY(0)}}@media(max-width:860px){.metric-grid{gap:12px;container-type:normal}.metric-input>div,.metric-result{padding:20px}.metric-result>*:not(.metric-sr){margin-left:0;margin-right:0}.metric-network p{bottom:20px;left:20px}}@media(prefers-reduced-motion:reduce){.metrics .qa-letter,.metric-grid,.metric-input>div,.metric-input img,.metric-result>*,.metric-network p{animation:none!important;transform:none!important;opacity:1!important}}
+.ref-home .proof>.proof-window{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-inline:contain;touch-action:pan-x pan-y;cursor:grab;user-select:none}.ref-home .proof>.proof-window:active{cursor:grabbing}.ref-home .proof>.proof-window::-webkit-scrollbar{display:none}.proof-window .proof-track{animation:none!important;transform:none!important}.ref-home .proof-item{font-size:17.5px;min-width:0;gap:7px;letter-spacing:-.035em;color:#252a25}.proof-window .proof-item svg{width:28px;height:28px}@media(max-width:660px){.ref-home .proof-item{font-size:16px}.proof-window .proof-item svg{width:25px;height:25px}}
+.ref-home .strength h2[data-heading].awaiting,.ref-home [data-heading].awaiting:not(.revealed){opacity:1;transform:none}.ref-home .reveal-word{display:inline-block;white-space:pre;clip-path:inset(-.12em -.04em -.13em)}.ref-home .reveal-letter{display:inline-block}.ref-home [data-heading].awaiting:not(.revealed) .reveal-letter{transform:translateY(108%)}.ref-home [data-heading].awaiting.revealed .reveal-letter{animation:setup-letter-rise .7s cubic-bezier(.22,.75,.25,1) both;animation-delay:var(--letter-delay)}.strength-image{object-fit:contain;object-position:50% 78%;mask-image:radial-gradient(ellipse 59% 71% at 50% 68%,#000 45%,#0008 69%,transparent 100%)}@media(max-width:660px){.ref-home .manifesto{padding-block:32px;min-height:288px}.ref-home .manifesto h2{font-size:32px;line-height:.96}.ref-home .strength{padding:64px 0;min-height:1094px}.ref-home .strength>.shell{width:calc(100% - 32px);max-width:343px}.ref-home .strength h2{font-size:32px;min-height:70px;line-height:.96}.ref-home .strength>.shell>p{min-height:48px;margin-top:16px;font-size:16px;line-height:23px;max-width:325px}.ref-home .strength-grid{grid-template-columns:1fr;gap:16px;margin-top:50px}.ref-home .strength-grid article{min-height:183px;padding:21px}.ref-home .strength-grid h3{font-size:22px}.ref-home .strength-grid p{font-size:16px;line-height:23px;margin-top:15px}.strength-image{height:620px;inset:155px 0 auto;object-fit:cover;object-position:48% center;mask-image:radial-gradient(ellipse 79% 64% at 50% 58%,#000 47%,transparent 100%)}}@media(prefers-reduced-motion:reduce){.ref-home [data-heading] .reveal-letter{animation:none!important;transform:none!important}}
+@media(max-width:660px){.ref-home .metrics{padding:32px 0;min-height:568px}.ref-home .metrics h2{font-size:32px;min-height:64px;margin-bottom:56px;line-height:.96}.metrics .metric-grid{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:256px;gap:16px;width:calc(100% - 32px);padding-right:16px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;scroll-snap-type:x mandatory;scrollbar-width:none}.metrics .metric-grid::-webkit-scrollbar{display:none}.metrics .metric-card{min-height:384px;scroll-snap-align:start}.metrics .metric-network{min-height:384px}.metrics .metric-count{font-size:49px}.metrics .metric-grid,.metrics .metric-network p,.metrics .metric-input img,.metrics .metric-result>*{animation:none}}
+.ref-home .product-tile .product-art-v2{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% center;filter:none}.ref-home .product-tile.tile2{background:#3f463f;color:white}.ref-home .product-tile.tile1{background:#232522;color:white}.ref-home .product-tile.tile3{background:#dbe5db;color:#070707}.ref-home .product-tile.tile4,.ref-home .product-tile.tile0{background:#f5f5f5;color:#070707}.ref-home .product-tile.tile5{background:#dbe5db;color:#070707}.ref-home .product-tile .product-copy p{font-size:16.2px;line-height:24.3px}.ref-home .product-tile:is(.tile1,.tile2) .product-copy p{color:#e8e5e3}.ref-home .product-tile:not(.tile1,.tile2) .product-copy p{color:#474747}.tile-thumbnails{width:34%;right:23px}.thumb-track span>b{margin-right:7px;color:#a6d8b2;font-size:11px}@media(max-width:660px){.ref-home .products{width:calc(100% - 32px);max-width:343px;padding:64px 0}.ref-home .products h2{min-height:64px;margin-bottom:32px;font-size:32px;line-height:.96}.ref-home .products .mosaic{grid-template-columns:1fr;gap:16px}.ref-home .product-tile:nth-child(n){grid-column:1;min-height:343px}.ref-home .product-tile .product-art-v2{object-position:57% center}.ref-home .product-tile .product-copy p{max-width:25ch;font-size:15px;line-height:21px}}
+.workflow .phone-pages{display:grid;overflow:hidden}.workflow .phone-pages>.screen{grid-area:1/1}.workflow .phone-pages .screen-shift-enter-active,.workflow .phone-pages .screen-shift-leave-active{transition:transform .35s cubic-bezier(.22,.7,.28,1),opacity .29s ease}.workflow .phone-pages .screen-shift-enter-from{opacity:0;transform:translateY(26px)}.workflow .phone-pages .screen-shift-leave-to{opacity:0;transform:translateY(-20px)}.workflow .phone-pages .screen-shift-leave-active{pointer-events:none}@media(max-width:660px){.ref-home .workflow{width:calc(100% - 32px);padding:64px 0;gap:24px;min-height:815px}.workflow-copy{min-height:305px}.ref-home .workflow h2{font-size:32px;min-height:36px;margin-bottom:24px}.ref-home .workflow .step-list button{font-size:19px}.workflow .step-list>div{min-height:50px}.workflow .step-list>.step-active{min-height:70px}.ref-home .step-play{margin-top:7px}.ref-home .workflow .device-stage{margin:0;width:100%}}@media(prefers-reduced-motion:reduce){.workflow .phone-pages .screen-shift-enter-active,.workflow .phone-pages .screen-shift-leave-active{transition:none}}
+.ref-home .case-grid .case-photo{object-position:center;object-fit:cover}.case-image-link .case-explore{display:flex;align-items:center;justify-content:center;gap:5px;width:auto;padding:0 12px;right:12px;bottom:12px;font:600 12px/1 Arial,sans-serif;transform:translateY(6px);opacity:0;transition:opacity .18s ease,transform .22s ease}.case-image-link:is(:hover,:focus-visible) .case-explore{opacity:1;transform:none}@media(max-width:660px){.ref-home .case-section{width:calc(100% - 32px);max-width:343px;padding:48px 0;min-height:759px}.ref-home .case-section>h2{min-height:32px;font-size:32px;margin-bottom:32px}.ref-home .case-section .case-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto;gap:12px;padding:16px;min-height:0}.ref-home .case-grid .case-copy{grid-column:1/-1;grid-row:1;min-height:380px;padding:24px}.ref-home .case-grid .case-outcome{grid-row:2;min-height:151px;padding:14px}.ref-home .case-grid .case-outcome.case-one{grid-column:1}.ref-home .case-grid .case-outcome.case-two{grid-column:2}.ref-home .case-grid .case-photo{display:none}.ref-home .industries{display:flex;flex-direction:column;min-height:590px;width:calc(100% - 32px);padding:48px 0}.ref-home .industries .section-head{display:contents}.ref-home .industries .section-head h2{order:0;min-height:42px;margin:0 0 32px;font-size:32px;line-height:1}.ref-home .industries .industry-row{order:1;gap:24px;width:calc(100% + 16px);margin-bottom:32px;min-height:340px}.ref-home .industry-row article{flex-basis:238px}.ref-home .industries .section-head>div{order:2;display:flex;gap:12px}.ref-home .industries .circle-btn{width:48px;height:48px}}@media(hover:none){.case-image-link .case-explore{opacity:1;transform:none}}
+@media(max-width:660px){.ref-home .workflow .step-list>div{padding-block:11px}.ref-home .questions{width:calc(100% - 32px);max-width:343px;padding:64px 0;min-height:973px;gap:32px}.ref-home .questions>img{grid-row:1;width:100%;height:381px;object-fit:cover}.ref-home .questions-copy{grid-row:2;padding-top:0}.ref-home .questions h2{font-size:32px;line-height:.96;min-height:64px;margin-bottom:27px}.ref-home .question button{min-height:58px}.ref-home .question:first-of-type button{min-height:53px}}
+.resource-grid article>.guide-art-btn{display:block;position:relative;width:100%;height:auto;aspect-ratio:416/249;padding:0;margin:0;overflow:hidden;border-radius:16px;background:#dbe5db;isolation:isolate}.guide-art-btn img{width:100%;height:100%;object-fit:cover;transition:transform .4s ease}.guide-art-btn:is(:hover,:focus-visible) img{transform:scale(1.045)}.guide-art-badge{position:absolute;right:12px;bottom:12px;background:#fff;color:#171a17;border-radius:30px;padding:8px 12px;font:600 13px Arial,sans-serif;opacity:.96}.resource-grid article>.resource-tag{margin-top:90px}.closing>img{object-fit:contain;border-radius:0}.closing-wrap{view-timeline-name:--prefooter}.closing-ink{display:inline}@supports(animation-timeline:view()){.closing-ink{animation:closing-dim-in linear both;animation-timeline:--prefooter;animation-range:cover var(--ink-start) cover var(--ink-end)}@keyframes closing-dim-in{from{opacity:.32}to{opacity:1}}}@media(max-width:660px){.quick{width:calc(100% - 32px);max-width:343px;padding:48px 0;min-height:962px}.quick-intro{min-height:224px}.quick-intro h2{font-size:32px}.quick-intro p{min-height:72px}.quick-intro .btn{margin-top:16px}.quick-grid{gap:16px}.quick-grid article{min-height:288px}.quick-grid article:nth-child(2){min-height:320px}.quick-grid article img{height:192px;top:auto;bottom:0}.quick-grid article:nth-child(2) img{height:224px}.quick-copy{padding:20px}.quick-grid .quick-copy p{margin-top:10px}.resources{display:flex;flex-direction:column;width:calc(100% - 32px);max-width:343px;padding:64px 0;min-height:1388px}.resource-head{display:contents}.resources .resource-head h2{order:0;font-size:32px;margin-bottom:32px}.resource-grid{order:1;gap:16px}.resource-grid article{min-height:371px}.resources .resource-head .btn{order:2;align-self:flex-start;margin-top:8px}.resource-grid article>.guide-art-btn{height:206px}.resource-grid article>h3{font-size:25px;margin-top:16px}.resource-grid article>.resource-tag{margin-top:26px}.closing{padding-top:64px;min-height:699px}.closing-copy h2{font-size:42px;line-height:1;min-height:168px}.closing-copy p{min-height:72px;margin-top:24px}.closing-copy>.btn{margin-top:35px;min-height:56px;min-width:156px}.closing>img{width:256px;height:256px;margin-top:24px}}@media(prefers-reduced-motion:reduce){.closing-ink,.guide-art-btn img{animation:none;transition:none}}
+@media(max-width:660px){.ref-home .step-play{margin-top:0}.ref-home .case-section .case-grid{min-height:599px;grid-template-rows:380px 151px;align-content:start}.ref-home .industries .industry-row{height:340px;min-height:340px;overflow-y:hidden}.ref-home .industry-row h3{font-size:22px;line-height:1.1;margin-top:14px}.ref-home .industry-row p{font-size:15px;line-height:20px;margin-top:8px}.ref-home .questions{align-content:start}.quick-intro{min-height:242px}.resources .resource-head .btn{min-height:42px;height:42px;width:151px;line-height:1;padding:0 10px;font-size:13px;gap:4px}.closing{width:calc(100% - 32px);max-width:343px}.closing-copy p{font-size:17px;line-height:1.35}}
 </style>
