@@ -3,7 +3,6 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import messengerLogo from '@/assets/messenger-logo.svg'
 import whatsappLogo from '@/assets/whatsapp-logo.svg'
 import slackLogo from '@/assets/slack-logo.svg'
-import tiktokLogo from '@/assets/tiktok-logo.svg'
 import instagramLogo from '@/assets/instagram-logo.svg'
 import telegramLogo from '@/assets/telegram-logo.svg'
 import shopifyLogo from '@/assets/shopify-logo.svg'
@@ -28,7 +27,7 @@ const stripPause = ref(false)
 const stripHover = ref(false)
 const progress = ref(0)
 const assets = '/home/'
-const headline = ['Support bots that', 'move work forward.']
+const headline = ['AI support trained', 'on your content.']
 const features = [
   { title: 'Knowledge base', body: 'Bring your documents, website pages and FAQs into one place.', art: 'scalemiq-photo-knowledge.webp', section: '#mini-demo', color: 'sage' },
   { title: 'AI agents', body: 'Set up and test an AI agent that answers from the sources you choose.', art: 'scalemiq-photo-agents.webp', section: '#mini-demo', color: 'dark' },
@@ -41,7 +40,6 @@ const integrations = [
   { name: 'Facebook Messenger', logo: messengerLogo },
   { name: 'WhatsApp', logo: whatsappLogo },
   { name: 'Slack', logo: slackLogo },
-  { name: 'TikTok', logo: tiktokLogo },
   { name: 'Instagram', logo: instagramLogo },
   { name: 'Telegram', logo: telegramLogo },
   { name: 'Shopify', logo: shopifyLogo },
@@ -212,12 +210,12 @@ onUnmounted(() => {
     </header>
     <main id="mini-content">
       <section class="hero">
-        <h1 aria-label="Support bots that move work forward.">
+        <h1 :aria-label="headline.join(' ')">
           <span v-for="(line, row) in headline" :key="line" class="hero-line" aria-hidden="true">
             <span v-for="(word, index) in line.split(' ')" :key="word" class="hero-word"><span v-for="(letter, col) in [...word]" :key="col" class="hero-letter" :style="{ animationDelay: (row * 85 + index * 42 + col * 17) + 'ms' }">{{ letter }}</span>{{ index < line.split(' ').length - 1 ? '\u00a0' : '' }}</span>
           </span>
         </h1>
-        <p class="intro">Teach an AI support agent from your own information. Help customers by chat or voice, and bring in your team when they need a person.</p>
+        <p class="intro">Answer from your own knowledge base, let customers reach you by chat or web voice, and hand off to your team when it matters.</p>
         <RouterLink to="/signup" class="pill hero-cta">Get started <span aria-hidden="true">↗</span></RouterLink>
         <div class="showreel">
           <video ref="video" :muted="!sound" :controls="sound" :loop="!sound" playsinline preload="metadata" :poster="assets + 'scalemiq-demo-hd.webp'" :src="assets + 'scalemiq-demo-hd.mp4'" aria-label="Scalemiq mini overview video"></video>
@@ -226,13 +224,13 @@ onUnmounted(() => {
         </div>
       </section>
       <section id="mini-integrations" class="wrap proof" aria-label="Scalemiq integrations and features">
-        <h2>Everything your support team needs in one place</h2>
+        <h2>Connect the tools your support team already uses.</h2>
         <div ref="strip" class="proof-window" tabindex="0" role="group" aria-label="Integrations, scroll horizontally" @keydown="shiftStrip" @pointerdown="startDrag" @pointermove="moveDrag" @pointerup="stopDrag" @pointercancel="stopDrag" @mouseenter="stripHover = true" @mouseleave="stripHover = false">
           <div v-for="run in 2" :key="run" class="proof-row" :aria-hidden="run === 2 ? true : undefined"><span v-for="integration in integrations" :key="integration.name"><img :src="integration.logo" width="28" height="28" alt="" />{{ integration.name }}</span></div>
         </div>
         <button class="minor" type="button" @click="stripPause = !stripPause">{{ stripPause ? 'Resume' : 'Pause' }}</button>
         <ul class="capability-list" aria-label="Built-in product features"><li v-for="mark in marks" :key="mark">{{ mark }}</li></ul>
-        <p class="integration-note">Available connections depend on your workspace. TikTok is for sharing videos.</p>
+        <p class="integration-note">Available connections depend on your workspace.</p>
       </section>
       <section class="wrap statement" data-motion><h2>Bring your knowledge, AI answers and human support together in one conversation.</h2></section>
       <section class="sage-band" aria-labelledby="mini-strength"><div class="strength-backdrop" aria-hidden="true"></div>
@@ -246,9 +244,9 @@ onUnmounted(() => {
       <section id="mini-overview" class="wrap numbers" aria-labelledby="mini-numbers">
         <h2 id="mini-numbers" data-motion>From the first question to the right answer.</h2>
         <div ref="metrics" class="metrics" :style="{ '--outer': (.08 + .92 * progress) + 'fr', '--inner': (1 + 1.2 * (1 - progress)) + 'fr' }">
-          <article class="metric sage"><span>Start with your knowledge</span><strong class="metric-word">Ask</strong><p>Add documents, FAQs and website pages.</p></article>
+          <article class="metric sage"><span>Start with your knowledge</span><strong class="metric-word">Answer</strong><p>Add documents, FAQs and website pages.</p></article>
           <article class="metric dark image-metric"><img :src="assets + 'metric-knowledge.svg'" width="636" height="500" alt="" loading="lazy" /><p>Answers from your knowledge, with your team ready to help.</p></article>
-          <article class="metric pale"><span>Keep your team in the loop</span><strong class="metric-word">Help</strong><p>Follow up in the inbox or organize work with tickets.</p></article>
+          <article class="metric pale"><span>Keep your team in the loop</span><strong class="metric-word">Hand off</strong><p>Follow up in the inbox or organize work with tickets.</p></article>
         </div>
       </section>
       <section id="mini-product" class="wrap products">
@@ -262,7 +260,7 @@ onUnmounted(() => {
       </section>
       <section class="workflow gray" aria-labelledby="mini-demo">
         <div class="wrap workflow-grid">
-          <div class="workflow-copy" data-motion><h2 id="mini-demo">See how support works.</h2>
+          <div class="workflow-copy" data-motion><h2 id="mini-demo">See how support works.</h2><p class="workflow-intro">Try a sample conversation, from the first question to a human handoff.</p>
 
             <div class="steps" aria-label="Demo steps"><button v-for="(step, i) in steps" :key="step.title" type="button" :aria-pressed="i === demoStep" @click="demoStep = i"><span>0{{ i + 1 }}</span>{{ step.title }}</button></div>
           </div>
@@ -273,6 +271,10 @@ onUnmounted(() => {
         </div>
       </section>
 
+      <details class="wrap upstream-example">
+        <summary>See an example inbox handoff</summary>
+        <figure><img :src="assets + 'chattermate-inbox-sample.webp'" width="1600" height="1000" alt="Sample ChatterMate inbox showing a chat handed from AI to a person, with the thread and notes visible" loading="lazy" /><figcaption>ChatterMate upstream demo, shown as an example. <a href="https://github.com/chattermate/chattermate.chat/blob/d057f587f34eeae8b087ff3510dfaac5f0adb571/.github/images/inbox-light.webp">Image source</a> · <a href="/home/ChatterMate-LICENSE.txt">Apache 2.0</a></figcaption></figure>
+      </details>
       <section id="mini-industries" class="wrap industries">
         <h2 class="case-heading" data-letter-motion aria-label="Use cases."><span v-for="(word, row) in ['Use', 'cases.']" :key="word" class="case-word" aria-hidden="true"><span v-for="(letter, col) in [...word]" :key="col" class="case-letter" :style="{ '--letter-delay': (row * 60 + col * 17) + 'ms' }">{{ letter }}</span>{{ row === 0 ? '\u00a0' : '' }}</span></h2>
         <div ref="carousel" class="industry-track" tabindex="0" role="group" aria-label="Use cases, scroll horizontally">

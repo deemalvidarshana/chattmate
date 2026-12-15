@@ -1,0 +1,4 @@
+ChatterMate shared inbox example, unmodified.
+Source: https://github.com/chattermate/chattermate.chat/blob/d057f587f34eeae8b087ff3510dfaac5f0adb571/.github/images/inbox-light.webp
+The image shows an upstream demonstration, not a Scalemiq customer workspace.
+See ChatterMate-LICENSE.txt and ChatterMate-NOTICE.txt.
