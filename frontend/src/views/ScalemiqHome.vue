@@ -16,6 +16,10 @@ import pipedriveLogo from '@/assets/pipedrive-logo.svg'
 const root = ref<HTMLElement>()
 const menu = ref(false)
 const video = ref<HTMLVideoElement>()
+const heroCopy = ref<HTMLElement>()
+const statement = ref<HTMLElement>()
+const statementText = 'Scale with me. AI chat, web voice and a shared inbox in one platform, so customers get answers from your knowledge and your team can step in when needed.'
+const statementWords = statementText.split(' ')
 const sound = ref(false)
 const videoError = ref(false)
 const strip = ref<HTMLElement>()
@@ -27,7 +31,7 @@ const stripPause = ref(false)
 const stripHover = ref(false)
 const progress = ref(0)
 const assets = '/home/'
-const headline = ['AI support trained', 'on your content.']
+const headline = ['AI support that', 'knows your business']
 const features = [
   { title: 'Knowledge base', body: 'Bring your documents, website pages and FAQs into one place.', art: 'scalemiq-photo-knowledge.webp', section: '#mini-demo', color: 'sage' },
   { title: 'AI agents', body: 'Set up and test an AI agent that answers from the sources you choose.', art: 'scalemiq-photo-agents.webp', section: '#mini-demo', color: 'dark' },
@@ -50,7 +54,6 @@ const integrations = [
   { name: 'HubSpot', logo: hubspotLogo },
   { name: 'Pipedrive', logo: pipedriveLogo },
 ]
-const marks = ['Knowledge base', 'AI agents', 'FAQs', 'Website chat', 'AI voice calls', 'Team inbox', 'Human handoff', 'AI ticketing', 'People & leads', 'Analytics']
 const values = [
   { title: 'Start with the right sources', text: 'Give your agent current documents and website pages, not a generic script.' },
   { title: 'Chat or talk to an AI agent', text: 'Answer by chat, or enable browser voice calls from the website widget.' },
@@ -116,6 +119,11 @@ function moveDrag(event: PointerEvent) {
 }
 function stopDrag() { drag = undefined; holdUntil = performance.now() + 1600 }
 function shiftStrip(event: KeyboardEvent) {
+  if (event.key === ' ') {
+    event.preventDefault()
+    if (!event.repeat) stripPause.value = !stripPause.value
+    return
+  }
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
   event.preventDefault()
   holdUntil = performance.now() + 3000
@@ -132,11 +140,37 @@ function shiftCarousel(dir: number) {
 function syncMotion() {
   reduce.value = media?.matches ?? false
   if (reduce.value && !sound.value) video.value?.pause()
+  queueMetrics()
 }
 function measureMetrics() {
   scrollFrame = 0
   const t = metrics.value?.getBoundingClientRect().top ?? innerHeight
   progress.value = reduce.value ? 1 : Math.min(1, Math.max(0, (innerHeight * .85 - t) / (innerHeight * .66)))
+  const statementEl = statement.value
+  if (statementEl) {
+    const top = statementEl.getBoundingClientRect().top
+    const amount = reduce.value ? 1 : Math.min(1, Math.max(0, (innerHeight * (innerWidth < 661 ? .84 : .96) - top) / (innerHeight * (innerWidth < 661 ? .50 : .59))))
+    statementEl.style.setProperty('--statement-progress', String(amount))
+  }
+  const copy = heroCopy.value
+  if (!copy) return
+  if (reduce.value || innerWidth < 992) {
+    copy.style.removeProperty('--hero-out-y')
+    copy.style.removeProperty('--hero-out-scale')
+    copy.style.removeProperty('--hero-out-opacity')
+    copy.removeAttribute('data-hero-obscured')
+    return
+  }
+  // The copy stays near the start of the hero while the video scrolls above it.
+  // Drive it directly from the scroll position so reversing scroll reverses the motion.
+  const start = 70
+  const finish = 640
+  const amount = Math.min(1, Math.max(0, (scrollY - start) / (finish - start)))
+  const alpha = Math.max(0, 1 - amount * 1.46)
+  copy.style.setProperty('--hero-out-y', (-171 * amount) + 'px')
+  copy.style.setProperty('--hero-out-scale', String(1 - .2 * amount))
+  copy.style.setProperty('--hero-out-opacity', String(alpha))
+  copy.toggleAttribute('data-hero-obscured', alpha < .05)
 }
 function queueMetrics() { if (!scrollFrame) scrollFrame = requestAnimationFrame(measureMetrics) }
 async function playWithSound() {
@@ -210,6 +244,7 @@ onUnmounted(() => {
     </header>
     <main id="mini-content">
       <section class="hero">
+        <div ref="heroCopy" class="hero-copy">
         <h1 :aria-label="headline.join(' ')">
           <span v-for="(line, row) in headline" :key="line" class="hero-line" aria-hidden="true">
             <span v-for="(word, index) in line.split(' ')" :key="word" class="hero-word"><span v-for="(letter, col) in [...word]" :key="col" class="hero-letter" :style="{ animationDelay: (row * 85 + index * 42 + col * 17) + 'ms' }">{{ letter }}</span>{{ index < line.split(' ').length - 1 ? '\u00a0' : '' }}</span>
@@ -217,6 +252,7 @@ onUnmounted(() => {
         </h1>
         <p class="intro">Answer from your own knowledge base, let customers reach you by chat or web voice, and hand off to your team when it matters.</p>
         <RouterLink to="/signup" class="pill hero-cta">Get started <span aria-hidden="true">↗</span></RouterLink>
+        </div>
         <div class="showreel">
           <video ref="video" :muted="!sound" :controls="sound" :loop="!sound" playsinline preload="metadata" :poster="assets + 'scalemiq-demo-hd.webp'" :src="assets + 'scalemiq-demo-hd.mp4'" aria-label="Scalemiq mini overview video"></video>
           <button v-if="!sound" type="button" class="play" aria-label="Play the Scalemiq overview with sound" @click="playWithSound"><span aria-hidden="true">▶</span></button>
@@ -225,19 +261,19 @@ onUnmounted(() => {
       </section>
       <section id="mini-integrations" class="wrap proof" aria-label="Scalemiq integrations and features">
         <h2>Connect the tools your support team already uses.</h2>
-        <div ref="strip" class="proof-window" tabindex="0" role="group" aria-label="Integrations, scroll horizontally" @keydown="shiftStrip" @pointerdown="startDrag" @pointermove="moveDrag" @pointerup="stopDrag" @pointercancel="stopDrag" @mouseenter="stripHover = true" @mouseleave="stripHover = false">
+        <div ref="strip" class="proof-window" tabindex="0" role="group" aria-label="Integrations. Use arrow keys to scroll or Space to pause or resume." aria-keyshortcuts="Space" @keydown="shiftStrip" @pointerdown="startDrag" @pointermove="moveDrag" @pointerup="stopDrag" @pointercancel="stopDrag" @mouseenter="stripHover = true" @mouseleave="stripHover = false">
           <div v-for="run in 2" :key="run" class="proof-row" :aria-hidden="run === 2 ? true : undefined"><span v-for="integration in integrations" :key="integration.name"><img :src="integration.logo" width="28" height="28" alt="" />{{ integration.name }}</span></div>
         </div>
-        <button class="minor" type="button" @click="stripPause = !stripPause">{{ stripPause ? 'Resume' : 'Pause' }}</button>
-        <ul class="capability-list" aria-label="Built-in product features"><li v-for="mark in marks" :key="mark">{{ mark }}</li></ul>
-        <p class="integration-note">Available connections depend on your workspace.</p>
       </section>
-      <section class="wrap statement" data-motion><h2>Bring your knowledge, AI answers and human support together in one conversation.</h2></section>
-      <section class="sage-band" aria-labelledby="mini-strength"><div class="strength-backdrop" aria-hidden="true"></div>
+      <section class="wrap statement" ref="statement">
+        <h2 :aria-label="statementText"><span v-for="(word, index) in statementWords" :key="index" class="statement-word" :style="{ '--word-start': (index / Math.max(1, statementWords.length - 1)) * .86 }" aria-hidden="true">{{ word }}{{ index < statementWords.length - 1 ? ' ' : '' }}</span></h2>
+      </section>
+      <section id="mini-knowledge" class="sage-band" aria-labelledby="mini-strength"><div class="strength-backdrop" aria-hidden="true"></div>
         <div class="wrap strength">
           <h2 id="mini-strength" data-motion>Put your knowledge<br />to work.</h2>
+          <p class="strength-line" data-motion>A better support experience, built around your business.</p>
           <div class="benefit-grid">
-            <article v-for="(value, i) in values" :key="value.title" data-motion><span class="ordinal">0{{ i + 1 }}</span><h3>{{ value.title }}</h3><p>{{ value.text }}</p></article>
+            <article v-for="value in values" :key="value.title" data-motion><h3>{{ value.title }}</h3><p>{{ value.text }}</p></article>
           </div>
         </div>
       </section>

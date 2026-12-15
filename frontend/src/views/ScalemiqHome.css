@@ -98,10 +98,7 @@
 .nav-actions{display:flex;align-items:center;justify-self:end;gap:17px}
 .nav-actions .nav-start{min-height:41px;padding:0 16px;font-size:14px}
 .proof-row span{min-width:160px;gap:10px}
-.proof-row img{display:block;object-fit:contain;flex:0 0 28px;width:28px;height:28px}
-.capability-list{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:15px auto 0;padding:0;list-style:none}
-.capability-list li{padding:5px 10px;border:1px solid #dce5d7;border-radius:30px;background:#f8faf7;font-size:12px}
-.integration-note{margin-top:12px!important;font-size:13px;color:#424a42}
+.proof-row img{display:block;object-fit:contain;flex:0 0 28px;width:28px;height:28px;filter:grayscale(1) brightness(.62) contrast(4)}
 .sage-band{position:relative;overflow:hidden;isolation:isolate;background:#dcebc9}
 .strength-backdrop{position:absolute;inset:0;z-index:-1;background-image:linear-gradient(180deg,#dcebc9 0%,#dcebc9b5 36%,#dcebc91c 68%,#dcebc9d9 100%),url('/home/strength-chat-scene.svg');background-position:center,center 45%;background-size:cover,cover;background-repeat:no-repeat}
 .strength{position:relative;padding-top:92px}
@@ -117,8 +114,6 @@
  .hero h1{font-size:clamp(29px,10.2vw,50px)}
  .proof-row span{min-width:142px}
  .proof-row img{width:24px;height:24px;flex-basis:24px}
- .capability-list{gap:6px}
- .capability-list li{padding:3px 8px}
  .strength{padding-top:64px}
  .strength>h2{margin-bottom:90px}
  .strength-backdrop{background-size:cover,auto 78%;background-position:center,center 18%}
@@ -152,3 +147,50 @@
 .upstream-example img{display:block;width:min(100%,900px);height:auto;border:1px solid var(--line);border-radius:14px}
 .upstream-example figcaption{margin-top:10px;font-size:13px;color:#475147}
 .upstream-example figcaption a{text-decoration:underline;text-underline-offset:2px}
+/* Keep the native video in normal page flow; only the desktop copy is sticky. */
+.hero-copy{display:flow-root}
+@media(min-width:992px) and (prefers-reduced-motion:no-preference){
+ .hero{overflow:clip;isolation:isolate}
+ .hero-copy{position:sticky;top:146px;z-index:0;transform-origin:50% 50%;transform:translateY(var(--hero-out-y,0px)) scale(var(--hero-out-scale,1));opacity:var(--hero-out-opacity,1)}
+ .hero-copy[data-hero-obscured]:not(:focus-within){pointer-events:none}
+ .hero-copy:focus-within{z-index:2;transform:none;opacity:1}
+ .hero .showreel{z-index:1}
+}
+/* Keep the statement close to the logo rail; animate the words, not the section. */
+.proof{min-height:186px}
+.statement{display:block;min-height:0;padding:40px 0 62px;text-align:center}
+.statement h2{width:100%;max-width:1024px;margin:0 auto;line-height:.9}
+.statement-word{opacity:clamp(.44,calc(.44 + (var(--statement-progress,1) - var(--word-start,0)) * 4),1)}
+@media(max-width:660px){
+ .proof{min-height:0;padding-bottom:12px}
+ .statement{padding:22px 0 32px}
+ .statement h2{line-height:.9;font-size:32px}
+}
+@media(prefers-reduced-motion:reduce){.statement-word{opacity:1}}
+/* Align the statement to the reference; keep platform wordmarks visually stronger. */
+.statement h2{text-align:start;letter-spacing:-.03em;font-weight:400}
+.proof-row span{font-size:18px;font-weight:600;letter-spacing:-.025em}
+.proof-row img{width:38px;height:38px;flex-basis:38px}
+@media(min-width:661px){.proof{min-height:196px}}
+@media(max-width:660px){
+ .proof-row span{font-size:16px}
+ .proof-row img{width:32px;height:32px;flex-basis:32px}
+}
+/* Original support panels replace the oversized phone; keep the copy on a clear center. */
+.sage-band{background:#dbe5db}
+.strength-backdrop{background-image:url('/home/knowledge-support-backdrop.svg');background-size:cover;background-position:center;background-repeat:no-repeat}
+.strength{padding:108px 0 105px}
+.strength>h2{max-width:605px;margin:0 auto}
+.strength .strength-line{text-wrap:balance;max-width:424px;margin:24px auto 66px;text-align:center;font-size:clamp(16px,1.3386vw,21px);line-height:1.35;letter-spacing:-.024em;color:#111}
+.strength .benefit-grid{gap:19px}
+.strength .benefit-grid article{background:#26302ac2;color:#fff;border-radius:16px;min-height:260px;padding:23px;display:flex;justify-content:space-between;gap:32px;backdrop-filter:blur(9px)}
+.strength .benefit-grid h3{font-size:clamp(21px,1.65vw,24px);line-height:1.18;letter-spacing:-.04em;font-weight:550}
+.strength .benefit-grid p{font-size:15.5px;line-height:1.5}
+@media(max-width:900px){.strength{padding:75px 0 82px}.strength .strength-line{margin-bottom:46px}}
+@media(max-width:660px){
+ .strength{padding:56px 0 64px}
+ .strength .strength-line{max-width:31ch;margin:17px auto 37px}
+ .strength-backdrop{background-size:auto 530px;background-position:center top}
+ .strength .benefit-grid{gap:12px}
+ .strength .benefit-grid article{min-height:166px;padding:21px;gap:19px}
+}
