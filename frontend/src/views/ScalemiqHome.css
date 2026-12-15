@@ -64,3 +64,33 @@
 
 
 @media(min-width:901px){.hero h1{line-height:1}}
+/* The example heading rises within word masks rather than fading as a block. */
+.case-heading{line-height:1!important}
+.case-word{display:inline-block;overflow:hidden;white-space:pre;vertical-align:bottom}
+.case-letter{display:inline-block}
+.letters-ready:not(.letters-shown) .case-letter{transform:translateY(110%)}
+.letters-shown .case-letter{animation:case-rise .63s cubic-bezier(.18,.76,.28,1) both;animation-delay:var(--letter-delay)}
+@keyframes case-rise{from{transform:translateY(110%)}to{transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.letters-ready .case-letter{transform:none!important}}
+/* Authentic-looking generated demo scenes, one distinct photo per feature. */
+.mosaic img{transition:transform .55s cubic-bezier(.2,.75,.3,1);object-position:center 44%}
+.mosaic article::after{background:linear-gradient(0deg,#060b09 0%,#060b09b0 29%,#060b092b 58%,transparent 83%)}
+.mosaic article:hover img,.mosaic article:focus-within img{transform:scale(1.045)}
+.mosaic h3 a::after{content:'';position:absolute;inset:0}
+.mosaic h3 a span{position:absolute;right:20px;top:20px;display:grid;place-items:center;width:41px;height:41px;border-radius:50%;background:#fff;color:#111;font-size:18px;line-height:1}
+.mosaic article:focus-within{outline:2px solid #328653;outline-offset:4px}
+.mosaic .feature-photo-2 img{object-position:center 43%}
+.mosaic .feature-photo-3 img{object-position:center 45%}
+.mosaic .feature-photo-5 img{object-position:center 46%}
+@media(prefers-reduced-motion:reduce){.mosaic article:hover img,.mosaic article:focus-within img{transform:none}}
+/* Reference grid geometry: narrow/wide, wide/narrow, narrow/wide. */
+.products h2{text-align:left;margin:0 0 62px;max-width:59.1%;line-height:1}
+.products .mosaic{grid-template-columns:minmax(0,396fr) minmax(0,186fr) minmax(0,396fr);gap:23px}
+.products .mosaic article{grid-column:span 2;min-height:0;height:clamp(285px,25.42vw,397px);border-radius:clamp(16px,1.61vw,24px)}
+.products .mosaic article:is(:nth-child(1),:nth-child(4),:nth-child(5)){grid-column:span 1}
+@media(min-width:901px){.products.wrap{width:min(71.111%,1120px)}}
+@media(max-width:660px){
+ .products h2{margin-bottom:32px;max-width:100%;line-height:1.016}
+ .products .mosaic{grid-template-columns:1fr;gap:16px}
+ .products .mosaic article,.products .mosaic article:is(:nth-child(1),:nth-child(4),:nth-child(5)){grid-column:auto;height:auto;aspect-ratio:1;border-radius:16px}
+}

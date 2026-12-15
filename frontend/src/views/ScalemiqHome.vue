@@ -17,12 +17,12 @@ const progress = ref(0)
 const assets = '/home/'
 const headline = ['Answers that move', 'support forward.']
 const features = [
-  { title: 'Knowledge base', body: 'Bring your documents, website pages and FAQs into one place.', art: 'tile-scene-0.svg', color: 'sage' },
-  { title: 'AI agents', body: 'Set up and test an AI agent that answers from the sources you choose.', art: 'tile-scene-2.svg', color: 'dark' },
-  { title: 'Website chat', body: 'Put a chat widget on your website so visitors can ask for help.', art: 'strength-chat-scene.svg', color: 'pale' },
-  { title: 'Team inbox', body: 'Follow conversations and let a human agent step in when needed.', art: 'tile-scene-3.svg', color: 'sage' },
-  { title: 'Tickets and leads', body: 'Organize support issues and keep track of people who get in touch.', art: 'tile-scene-4.svg', color: 'dark' },
-  { title: 'Analytics', body: 'See activity across your support workspace and understand what people ask.', art: 'tile-scene-5.svg', color: 'pale' },
+  { title: 'Knowledge base', body: 'Bring your documents, website pages and FAQs into one place.', art: 'scalemiq-photo-knowledge.webp', section: '#mini-demo', color: 'sage' },
+  { title: 'AI agents', body: 'Set up and test an AI agent that answers from the sources you choose.', art: 'scalemiq-photo-agents.webp', section: '#mini-demo', color: 'dark' },
+  { title: 'Website chat', body: 'Put a chat widget on your website so visitors can ask for help.', art: 'scalemiq-photo-webchat.webp', section: '#mini-overview', color: 'pale' },
+  { title: 'Team inbox', body: 'Follow conversations and let a human agent step in when needed.', art: 'scalemiq-photo-inbox.webp', section: '#mini-demo', color: 'sage' },
+  { title: 'Tickets and leads', body: 'Organize support issues and keep track of people who get in touch.', art: 'scalemiq-photo-tickets.webp', section: '#mini-support-example', color: 'dark' },
+  { title: 'Analytics', body: 'See activity across your support workspace and understand what people ask.', art: 'scalemiq-photo-analytics.webp', section: '#mini-guides', color: 'pale' },
 ]
 const marks = ['Knowledge base', 'AI agents', 'FAQs', 'Website chat', 'Team inbox', 'Tickets', 'People & leads', 'Analytics']
 const values = [
@@ -55,6 +55,7 @@ const guides = [
   { title: 'Plan for human handoff', art: 'guide-scene-2.svg', text: 'Agree on which questions need a person, then check that your team can find the conversation history.' },
 ]
 let revealObserver: IntersectionObserver | undefined
+let letterObserver: IntersectionObserver | undefined
 let videoObserver: IntersectionObserver | undefined
 let stripObserver: IntersectionObserver | undefined
 let media: MediaQueryList | undefined
@@ -133,6 +134,13 @@ onMounted(() => {
       if (entry.isIntersecting) { entry.target.classList.add('shown'); revealObserver?.unobserve(entry.target) }
     }), { threshold: .12 })
     root.value?.querySelectorAll('[data-motion]').forEach(el => { el.classList.add('motion-ready'); revealObserver?.observe(el) })
+    letterObserver = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (entry.isIntersecting) { entry.target.classList.add('letters-shown'); letterObserver?.unobserve(entry.target) }
+    }), { rootMargin: '0px 0px -20% 0px', threshold: .05 })
+    root.value?.querySelectorAll('[data-letter-motion]').forEach(el => {
+      el.classList.add('letters-ready')
+      letterObserver?.observe(el)
+    })
     videoObserver = new IntersectionObserver(([entry]) => {
       if (!video.value || sound.value) return
       if (entry?.isIntersecting && !reduce.value) void video.value.play().catch(() => {})
@@ -153,7 +161,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   media?.removeEventListener('change', syncMotion)
-  revealObserver?.disconnect(); videoObserver?.disconnect(); stripObserver?.disconnect()
+  revealObserver?.disconnect(); letterObserver?.disconnect(); videoObserver?.disconnect(); stripObserver?.disconnect()
   cancelAnimationFrame(scrollFrame); cancelAnimationFrame(stripFrame)
   window.removeEventListener('scroll', queueMetrics); window.removeEventListener('resize', queueMetrics)
 })
@@ -215,9 +223,9 @@ onUnmounted(() => {
       <section id="mini-product" class="wrap products">
         <h2 data-motion>The right tools for every conversation.</h2>
         <div class="mosaic">
-          <article v-for="feature in features" :key="feature.title" :class="feature.color" data-motion>
-            <img :src="assets + feature.art" width="636" height="385" alt="" loading="lazy" />
-            <div><h3>{{ feature.title }}</h3><p>{{ feature.body }}</p></div>
+          <article v-for="(feature, i) in features" :key="feature.title" :class="[feature.color, 'feature-photo-' + i]" data-motion>
+            <img :src="assets + feature.art" width="508" height="508" alt="" loading="lazy" />
+            <div><h3><a :href="feature.section">{{ feature.title }} <span aria-hidden="true">↗</span></a></h3><p>{{ feature.body }}</p></div>
           </article>
         </div>
       </section>
@@ -233,8 +241,8 @@ onUnmounted(() => {
           </div>
         </div>
       </section>
-      <section class="wrap example">
-        <h2 data-motion>Support in action.</h2>
+      <section id="mini-support-example" class="wrap example">
+        <h2 class="case-heading" data-letter-motion aria-label="Support in action."><span v-for="(word, row) in ['Support', 'in', 'action.']" :key="word" class="case-word" aria-hidden="true"><span v-for="(letter, col) in [...word]" :key="col" class="case-letter" :style="{ '--letter-delay': (row * 68 + col * 17) + 'ms' }">{{ letter }}</span>{{ row < 2 ? '\u00a0' : '' }}</span></h2>
         <article class="example-panel dark" data-motion><div><p class="eyebrow">Example conversation</p><h3>From a billing question to a clear next step.</h3><p>Answer from a help article, then keep the thread available if your team needs to follow up.</p><a href="#mini-demo">Explore the walkthrough <span aria-hidden="true">↗</span></a></div><img :src="assets + 'case-billing-scene.svg'" width="636" height="385" alt="" loading="lazy" /></article>
       </section>
       <section id="mini-industries" class="wrap industries">
