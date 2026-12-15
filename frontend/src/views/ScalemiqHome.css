@@ -94,3 +94,32 @@
  .products .mosaic{grid-template-columns:1fr;gap:16px}
  .products .mosaic article,.products .mosaic article:is(:nth-child(1),:nth-child(4),:nth-child(5)){grid-column:auto;height:auto;aspect-ratio:1;border-radius:16px}
 }
+/* Landing page feedback: neutral account action, integration rail and original backdrop. */
+.nav-actions{display:flex;align-items:center;justify-self:end;gap:17px}
+.nav-actions .nav-start{min-height:41px;padding:0 16px;font-size:14px}
+.proof-row span{min-width:160px;gap:10px}
+.proof-row img{display:block;object-fit:contain;flex:0 0 28px;width:28px;height:28px}
+.capability-list{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:15px auto 0;padding:0;list-style:none}
+.capability-list li{padding:5px 10px;border:1px solid #dce5d7;border-radius:30px;background:#f8faf7;font-size:12px}
+.integration-note{margin-top:12px!important;font-size:13px;color:#424a42}
+.sage-band{position:relative;overflow:hidden;isolation:isolate;background:#dcebc9}
+.strength-backdrop{position:absolute;inset:0;z-index:-1;background-image:linear-gradient(180deg,#dcebc9 0%,#dcebc9b5 36%,#dcebc91c 68%,#dcebc9d9 100%),url('/home/strength-chat-scene.svg');background-position:center,center 45%;background-size:cover,cover;background-repeat:no-repeat}
+.strength{position:relative;padding-top:92px}
+.strength article{background:#f3f8edee}
+.strength>h2{margin:0 auto clamp(95px,15vw,220px);max-width:12ch}
+.metric .metric-word{font-size:clamp(54px,7.1vw,103px);letter-spacing:-.078em}
+.metrics .image-metric img{object-position:center}
+.industries>.case-heading{text-align:left}
+@media(max-width:900px){.nav-actions{gap:11px}.nav-actions .nav-start{padding-inline:11px}}
+@media(max-width:660px){
+ .nav-actions .nav-start{display:none}
+ .nav-actions{gap:0}
+ .hero h1{font-size:clamp(29px,10.2vw,50px)}
+ .proof-row span{min-width:142px}
+ .proof-row img{width:24px;height:24px;flex-basis:24px}
+ .capability-list{gap:6px}
+ .capability-list li{padding:3px 8px}
+ .strength{padding-top:64px}
+ .strength>h2{margin-bottom:90px}
+ .strength-backdrop{background-size:cover,auto 78%;background-position:center,center 18%}
+}
