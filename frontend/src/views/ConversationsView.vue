@@ -538,9 +538,9 @@ const handleChatDeleted = (sessionId: string) => {
 }
 
 .info-toggle-btn.active {
-  background: rgba(201,242,78,.12);
+  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
   color: var(--accent-ink);
-  border-color: rgba(201,242,78,.3);
+  border-color: color-mix(in srgb, var(--accent-ink) 30%, transparent);
 }
 
 .info-toggle-btn:disabled {

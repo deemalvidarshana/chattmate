@@ -514,7 +514,7 @@ const handleObjectChange = (fieldKey: string, value: string) => {
 .form-select:focus {
   outline: none;
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px rgba(201, 242, 78, 0.15);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-ink) 15%, transparent);
 }
 
 .form-textarea {

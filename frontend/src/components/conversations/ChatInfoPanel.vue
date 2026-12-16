@@ -654,7 +654,7 @@ const confirmReassign = async () => {
 }
 
 .status-badge.open {
-  background: rgba(201,242,78,.12);
+  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
   color: var(--accent-ink);
 }
 
@@ -704,12 +704,12 @@ const confirmReassign = async () => {
 }
 
 .takeover-btn {
-  border-color: rgba(201,242,78,.3);
+  border-color: color-mix(in srgb, var(--accent-ink) 30%, transparent);
   color: var(--accent-ink);
 }
 
 .takeover-btn:hover:not(:disabled) {
-  background: rgba(201,242,78,.1);
+  background: color-mix(in srgb, var(--accent-ink) 10%, transparent);
 }
 
 .end-chat-btn {

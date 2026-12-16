@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ScalemiqLogo from '@/components/common/ScalemiqLogo.vue'
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import messengerLogo from '@/assets/messenger-logo.svg'
 import whatsappLogo from '@/assets/whatsapp-logo.svg'
@@ -421,7 +422,7 @@ onUnmounted(() => {
     <a href="#mini-content" class="skip">Skip to content</a>
     <header class="nav-shell">
       <nav class="wrap nav" aria-label="Main navigation">
-        <RouterLink to="/" class="wordmark" aria-label="Scalemiq mini home">Scalemiq<span>mini</span></RouterLink>
+        <RouterLink to="/" class="wordmark" aria-label="Scalemiq mini home"><ScalemiqLogo tone="light" /></RouterLink>
         <button id="mini-menu-button" type="button" class="menu-button" :aria-expanded="menu" aria-controls="mini-menu" @click="menu = !menu">{{ menu ? 'Close' : 'Menu' }}</button>
 
         <div id="mini-menu" class="nav-links" :class="{ open: menu }">
@@ -664,13 +665,13 @@ onUnmounted(() => {
               <div class="closing-handset-buttons"></div>
               <div class="closing-handset-screen">
                 <span class="closing-handset-camera"></span>
-                <span class="wordmark closing-handset-logo">Scalemiq<span>mini</span></span>
+                <span class="closing-handset-logo"><ScalemiqLogo tone="dark" /></span>
               </div>
             </div>
           </div>
       </section>
     </main>
-    <footer class="wrap footer"><RouterLink to="/" class="wordmark">Scalemiq<span>mini</span></RouterLink><a href="#mini-product">Product</a><a href="#mini-setup">Resources</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><RouterLink to="/login">Sign in</RouterLink></footer>
+    <footer class="wrap footer"><RouterLink to="/" class="wordmark"><ScalemiqLogo tone="light" /></RouterLink><a href="#mini-product">Product</a><a href="#mini-setup">Resources</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><RouterLink to="/login">Sign in</RouterLink></footer>
   </div>
 </template>
 

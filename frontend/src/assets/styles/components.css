@@ -208,7 +208,7 @@
 }
 
 .step-indicator.active {
-  background: rgba(201,242,78,.1);
+  background: var(--accent-bg-12);
   border-color: var(--accent-ink);
   color: var(--accent-ink);
 }

@@ -666,7 +666,7 @@ const getOrbStyle = (agent: Agent): Record<string, string> => {
 .create-agent-button:hover:not(:disabled) {
     opacity: 0.88;
     transform: translateY(-1px);
-    box-shadow: 0 6px 20px rgba(201,242,78,.25);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--accent-ink) 25%, transparent);
 }
 
 .create-agent-button.locked {
@@ -751,8 +751,8 @@ const getOrbStyle = (agent: Agent): Record<string, string> => {
     transform: translateY(-2px);
 }
 
-.workflow-agent { border-color: rgba(201,242,78,.2); }
-.workflow-agent:hover { border-color: rgba(201,242,78,.4); box-shadow: 0 8px 32px rgba(201,242,78,.08); }
+.workflow-agent { border-color: color-mix(in srgb, var(--accent-ink) 20%, transparent); }
+.workflow-agent:hover { border-color: color-mix(in srgb, var(--accent-ink) 40%, transparent); box-shadow: 0 8px 32px color-mix(in srgb, var(--accent-ink) 8%, transparent); }
 
 /* Card top row */
 .card-top {
@@ -927,8 +927,8 @@ const getOrbStyle = (agent: Agent): Record<string, string> => {
 }
 
 .badge-workflow {
-    background: rgba(201,242,78,.08);
-    border: 1px solid rgba(201,242,78,.2);
+    background: color-mix(in srgb, var(--accent-ink) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent-ink) 20%, transparent);
     color: var(--accent-ink);
 }
 

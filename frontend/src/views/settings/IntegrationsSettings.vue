@@ -32,7 +32,7 @@ import tiktokLogo from '@/assets/tiktok-logo.svg'
 
 // Import logos
 import jiraLogo from '@/assets/jira-logo.svg'
-import chattermateLogo from '@/assets/logo.svg'
+const scalemiqIcon = '/scalemiq-mini-icon.svg'
 import slackLogo from '@/assets/slack-logo.svg'
 import zendeskLogo from '@/assets/zendesk-logo.svg'
 import shopifyLogo from '@/assets/shopify-logo.svg'
@@ -550,7 +550,7 @@ const availableIntegrations = computed<IntegrationCard[]>(() => [
     id: 'ai-ticketing',
     name: 'AI Ticketing',
     description: 'Native tickets triaged and investigated by AI — no external tracker needed.',
-    logo: chattermateLogo,
+    logo: scalemiqIcon,
     category: 'SUPPORT',
     color: 'lime',
     connected: true,

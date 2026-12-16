@@ -687,3 +687,8 @@
 .reel-rate button{height:28px;font-size:14px}
 .showreel:fullscreen{height:100%;width:100%;max-width:none;margin:0;border-radius:0;background:black}
 @media(max-width:660px){.showreel .reel-controls{inset:auto 5px 5px;height:43px;gap:3px;padding:0 4px;border-radius:11px}.reel-controls button,.reel-controls summary{width:35px;height:39px}.reel-controls svg{width:22px;height:22px}.reel-time{font-size:14px}.reel-rate button{height:28px;width:42px}}
+
+/* Keep the brand responsive without changing the closing handset frame. */
+.mini-home .wordmark .scalemiq-logo{height:30px;max-width:100%}
+#mini-close .closing-handset-logo .scalemiq-logo{display:block;width:calc(var(--closing-device-width)*.64);height:auto}
+@media(max-width:660px){.mini-home .wordmark .scalemiq-logo{height:26px}}

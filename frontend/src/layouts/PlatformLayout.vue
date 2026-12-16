@@ -24,6 +24,7 @@ operator can see at a glance that they are outside any customer's workspace.
 -->
 
 <script setup lang="ts">
+import ScalemiqLogo from '@/components/common/ScalemiqLogo.vue'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { pfIcon } from '@/components/platform/platformIcons'
@@ -123,8 +124,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     <aside class="pf-sidebar">
       <div class="pf-brand">
-        <span class="pf-brand-mark">GM</span>
-        <span>Scalemiq mini</span>
+        <ScalemiqLogo :icon-only="collapsed" />
         <span class="pf-brand-tag">ADMIN</span>
       </div>
 

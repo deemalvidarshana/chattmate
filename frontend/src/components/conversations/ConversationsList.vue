@@ -461,7 +461,7 @@ onBeforeUnmount(() => {
 }
 
 .conversation-status.open {
-  background: rgba(201,242,78,.12);
+  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
   color: var(--accent-ink);
 }
 

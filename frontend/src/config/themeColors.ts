@@ -22,6 +22,6 @@ limitations under the License.
  * value as the pre-JS default.
  */
 export const THEME_COLORS = {
-  dark: '#0B0C10',
-  light: '#EEF0F4',
+  dark: '#171A18',
+  light: '#F3F4F2',
 } as const

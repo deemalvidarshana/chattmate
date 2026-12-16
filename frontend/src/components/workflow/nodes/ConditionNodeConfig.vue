@@ -488,7 +488,7 @@ const updateGroupOperator = (groupId: string, operator: 'AND' | 'OR') => {
 .value-input:focus {
   outline: none;
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px rgba(201, 242, 78, 0.15);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-ink) 15%, transparent);
 }
 
 .add-btn {
@@ -505,7 +505,7 @@ const updateGroupOperator = (groupId: string, operator: 'AND' | 'OR') => {
 .add-btn:hover {
   border-color: var(--primary-color);
   color: var(--primary-color);
-  background: rgba(201, 242, 78, 0.05);
+  background: color-mix(in srgb, var(--accent-ink) 5%, transparent);
 }
 
 .add-rule {

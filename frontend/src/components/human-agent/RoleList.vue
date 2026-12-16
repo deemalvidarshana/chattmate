@@ -496,7 +496,7 @@ onMounted(() => {
   right: 0;
   bottom: 0;
   background:
-    radial-gradient(circle at 20% 80%, rgba(201, 242, 78, 0.04) 0%, transparent 50%),
+    radial-gradient(circle at 20% 80%, color-mix(in srgb, var(--accent-ink) 4%, transparent) 0%, transparent 50%),
     radial-gradient(circle at 80% 20%, rgba(16, 185, 129, 0.05) 0%, transparent 50%);
   pointer-events: none;
 }
@@ -523,8 +523,8 @@ onMounted(() => {
   justify-content: center;
   width: 64px;
   height: 64px;
-  background: rgba(201, 242, 78, 0.15);
-  border: 1px solid rgba(201, 242, 78, 0.3);
+  background: color-mix(in srgb, var(--accent-ink) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 30%, transparent);
   border-radius: 50%;
   box-shadow: var(--shadow-lg);
   margin-bottom: var(--space-sm);
@@ -547,9 +547,9 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  background: rgba(201, 242, 78, 0.12);
+  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
   color: var(--accent-ink);
-  border: 1px solid rgba(201, 242, 78, 0.3);
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 30%, transparent);
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-full);
   font-size: var(--text-xs);
@@ -601,7 +601,7 @@ onMounted(() => {
   justify-content: center;
   width: 40px;
   height: 40px;
-  background: rgba(201, 242, 78, 0.12);
+  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
   border-radius: var(--radius-md);
   flex-shrink: 0;
 }
@@ -653,7 +653,7 @@ onMounted(() => {
 .upgrade-button:hover {
   opacity: 0.88;
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(201, 242, 78, 0.25);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--accent-ink) 25%, transparent);
 }
 
 .upgrade-icon {

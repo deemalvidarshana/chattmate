@@ -15,6 +15,7 @@ limitations under the License.
 -->
 
 <script setup lang="ts">
+import ScalemiqLogo from '@/components/common/ScalemiqLogo.vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { authService } from '@/services/auth'
@@ -289,12 +290,7 @@ const handleVerifyAndResetPassword = async () => {
         <div class="form-panel">
             <!-- Logo mark -->
             <div class="auth-logo">
-                <div class="logo-mark">
-                    <div class="dot"></div>
-                    <div class="dot"></div>
-                    <div class="dot"></div>
-                </div>
-                <span class="logo-word">Scalemiq mini</span>
+                <ScalemiqLogo />
             </div>
 
             <h1 class="auth-title">Welcome back</h1>
@@ -548,33 +544,6 @@ const handleVerifyAndResetPassword = async () => {
     align-items: center;
     gap: 10px;
     margin-bottom: 44px;
-}
-
-.logo-mark {
-    width: 32px;
-    height: 32px;
-    background: var(--accent-solid);
-    border-radius: 10px 10px 10px 2px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 3.5px;
-    flex-shrink: 0;
-}
-
-.dot {
-    width: 4.5px;
-    height: 4.5px;
-    background: var(--on-accent);
-    border-radius: 50%;
-}
-
-.logo-word {
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 18px;
-    letter-spacing: -0.01em;
-    color: var(--text);
 }
 
 .auth-title {

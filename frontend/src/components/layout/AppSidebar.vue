@@ -15,6 +15,7 @@ limitations under the License.
 -->
 
 <script setup lang="ts" name="AppSidebar">
+import ScalemiqLogo from '@/components/common/ScalemiqLogo.vue'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useNavItems, navIconSvg } from './navItems'
@@ -46,12 +47,7 @@ const handleNavigation = () => {
         <!-- Logo -->
         <div class="sidebar-header">
             <div class="logo-container">
-                <div class="logo-mark" aria-hidden="true">
-                    <div class="dot"></div>
-                    <div class="dot"></div>
-                    <div class="dot"></div>
-                </div>
-                <span v-if="!isCollapsed" class="logo-text">Scalemiq mini</span>
+                <ScalemiqLogo :icon-only="isCollapsed" />
             </div>
             <SidebarToggle :isCollapsed="isCollapsed" @toggle="emit('toggle')" />
         </div>
@@ -118,36 +114,6 @@ const handleNavigation = () => {
     align-items: center;
     gap: 9px;
     min-width: 0;
-}
-
-/* 3-dot logo mark */
-.logo-mark {
-    width: 32px;
-    height: 32px;
-    background: var(--accent-solid);
-    border-radius: 10px 10px 10px 2px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    flex-shrink: 0;
-}
-
-.dot {
-    width: 4.5px;
-    height: 4.5px;
-    background: var(--on-accent);
-    border-radius: 50%;
-}
-
-.logo-text {
-    font-family: var(--font-display);
-    font-weight: var(--font-weight-bold);
-    letter-spacing: var(--tracking-display);
-    font-size: 18px;
-    color: var(--text);
-    white-space: nowrap;
-    flex-shrink: 0;
 }
 
 .sidebar-nav {

@@ -69,18 +69,7 @@ own palette.
   white-space: nowrap;
 }
 
-.pf-shell .pf-brand-mark {
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-chip);
-  background: var(--accent-solid);
-  color: var(--on-accent-solid);
-  font-size: 13px;
-  letter-spacing: 1px;
-}
+.pf-shell .pf-brand .scalemiq-logo { height: 26px; }
 
 .pf-shell .pf-brand-tag {
   margin-left: auto;
@@ -217,7 +206,6 @@ own palette.
 .pf-shell.pf-collapsed { --pf-sidebar-w: 68px; }
 .pf-shell.pf-collapsed .pf-nav-label,
 .pf-shell.pf-collapsed .pf-nav-count,
-.pf-shell.pf-collapsed .pf-brand > span:not(.pf-brand-mark),
 .pf-shell.pf-collapsed .pf-brand-tag,
 .pf-shell.pf-collapsed .pf-profile-text,
 .pf-shell.pf-collapsed .pf-nav-section { display: none; }

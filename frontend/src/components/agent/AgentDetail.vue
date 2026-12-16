@@ -1523,8 +1523,8 @@ onMounted(async () => {
     height: 100%;
     border-radius: 50%;
     background: #0b0c10;
-    box-shadow: inset 0 0 0 2px rgba(201, 242, 78, 0.55);
-    color: #c9f24e;
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent-ink) 55%, transparent);
+    color: var(--accent-ink);
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-weight: 700;
     font-size: 1.05rem;

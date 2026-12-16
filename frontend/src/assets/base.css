@@ -56,12 +56,12 @@ input::placeholder, textarea::placeholder {
 
 /* Text selection */
 ::selection {
-  background: #C9F24E;
+  background: var(--accent-solid);
   color: #0B0C10;
 }
 
 [data-theme="light"] ::selection {
-  background: #4C7A0B;
+  background: var(--accent-ink);
   color: #ffffff;
 }
 
