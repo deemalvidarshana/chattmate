@@ -119,7 +119,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <div class="pf-shell" :class="{ 'pf-collapsed': collapsed, 'pf-menu-open': menuOpen }">
+  <div class="pf-shell scalemiq-app" :class="{ 'pf-collapsed': collapsed, 'pf-menu-open': menuOpen }">
     <button v-if="menuOpen" class="pf-backdrop" aria-label="Close menu" @click="menuOpen = false" />
 
     <aside class="pf-sidebar">

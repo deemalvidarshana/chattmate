@@ -444,7 +444,7 @@ const limitLabel = (m: { used: number; limit: number | null }) =>
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: var(--accent-solid);
-  color: #0B0C10;
+  color: var(--on-accent-solid);
   font-weight: 600;
 }
 

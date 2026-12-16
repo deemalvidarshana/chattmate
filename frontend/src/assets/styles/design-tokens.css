@@ -331,3 +331,108 @@
   --text-placeholder: var(--faint);
   --code-bg: var(--surface);
 }
+
+
+/* Auth and authenticated app share the approved slate / teal brand.
+   Only signed-in shells (including dialogs mounted under body) use this palette. */
+:root {
+  --scalemiq-slate: #292f3b;
+  --scalemiq-teal: #324f57;
+  --scalemiq-teal-hover: #28434b;
+}
+
+:is(.scalemiq-app, body:has(.scalemiq-app)) {
+  --bg: #222833;
+  --bg2: var(--scalemiq-slate);
+  --surface: #303845;
+  --topbar: rgb(41 47 59 / .96);
+  --bg-elevated: #303845;
+  --bg-deep: #1e242d;
+  --accent-solid: var(--scalemiq-teal);
+  --mode-ai-bg: var(--scalemiq-teal);
+  --mode-ai-fg: #fff;
+  --mode-wf-bg: #465268;
+  --mode-wf-fg: #fff;
+  --c-purple: #aeb8d6;
+  --c-pro: #aeb8d6;
+  --c-online: #a6d2c8;
+  --toggle-on-teal: #418477;
+  --toggle-on-accent: #418477;
+  --on-accent-solid: #fff;
+  --accent-ink: #b5d2cd;
+  --c-lime: var(--accent-ink);
+  --c-teal: #83c5bd;
+  --text: #f5f7fa;
+  --text2: #e8edf2;
+  --text3: #d1d9e2;
+  --muted: #b4bec9;
+  --muted2: #a2afbe;
+  --faint: #93a1b2;
+  --primary-dark: #c5e1dc;
+  --primary-soft: rgb(181 210 205 / .10);
+  --ring-focus: 0 0 0 3px rgb(181 210 205 / .30);
+}
+
+[data-theme="light"] :is(.scalemiq-app, body:has(.scalemiq-app)) {
+  --bg: #f1f3f5;
+  --bg2: #ffffff;
+  --surface: #ffffff;
+  --topbar: rgb(255 255 255 / .96);
+  --bg-elevated: #ffffff;
+  --bg-deep: #e5ecef;
+  --accent-ink: var(--scalemiq-teal);
+  --accent-solid: var(--scalemiq-teal);
+  --on-accent-solid: #fff;
+  --c-teal: #226660;
+  --c-purple: #525e7c;
+  --c-pro: #525e7c;
+  --c-online: #226660;
+  --toggle-on-teal: #256b60;
+  --toggle-on-accent: #256b60;
+  --text: #141820;
+  --text2: #293340;
+  --text3: #36414f;
+  --muted: #4b5867;
+  --muted2: #566474;
+  --faint: #676f7d;
+  --primary-dark: var(--scalemiq-teal-hover);
+  --primary-soft: rgb(50 79 87 / .09);
+  --ring-focus: 0 0 0 3px rgb(50 79 87 / .22);
+}
+
+/* Aliases defined on the document must re-resolve against the shell palette. */
+:is(.scalemiq-app, body:has(.scalemiq-app)) {
+  --scalemiq-filled-control-ink: var(--on-accent-solid);
+  --primary-color: var(--accent-ink);
+  --accent-color: var(--accent-ink);
+  --background-color: var(--bg);
+  --background-base: var(--surface);
+  --background-soft: var(--bg2);
+  --background-alt: var(--bg2);
+  --grad-generate: linear-gradient(135deg, var(--scalemiq-teal), var(--scalemiq-teal-hover));
+  --grad-purple-teal: linear-gradient(135deg, var(--c-purple), var(--c-teal));
+  --grad-lime-teal: linear-gradient(135deg, var(--accent-ink), var(--c-teal));
+  --purple-bg: color-mix(in srgb, var(--c-purple) 15%, transparent);
+  --purple-border: color-mix(in srgb, var(--c-purple) 28%, transparent);
+  --text-primary: var(--text);
+  --text-secondary: var(--text3);
+  --text-color: var(--text);
+  --text-heading: var(--text);
+  --text-muted: var(--muted);
+  --text-placeholder: var(--faint);
+  --accent-bg-06: color-mix(in srgb, var(--accent-ink) 6%, transparent);
+  --accent-bg-08: color-mix(in srgb, var(--accent-ink) 8%, transparent);
+  --accent-bg-12: color-mix(in srgb, var(--accent-ink) 12%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent-ink) 30%, transparent);
+  --teal-bg-10: color-mix(in srgb, var(--c-teal) 10%, transparent);
+  --teal-bg: color-mix(in srgb, var(--c-teal) 12%, transparent);
+  --teal-border: color-mix(in srgb, var(--c-teal) 22%, transparent);
+  --bubble-agent-bg: var(--accent-solid);
+  --bubble-agent-fg: var(--on-accent-solid);
+  --bubble-ai-bg: var(--teal-bg-10);
+  --bubble-ai-border: var(--teal-border);
+  --bubble-ai-fg: var(--text2);
+  --bubble-customer-fg: var(--text2);
+  --header-gradient: linear-gradient(180deg, var(--bg-elevated), var(--bg));
+  --code-bg: var(--surface);
+}

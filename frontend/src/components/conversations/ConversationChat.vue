@@ -1318,7 +1318,7 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
 }
 .attachment-preview.voice-preview { width: min(600px, 100%); height: 190px; }
 .whatsapp-preview .attachment-preview-header { background: #202c33; border-color: #34424a; }
-.whatsapp-preview .attachment-preview-actions a { color: var(--accent-solid); }
+.whatsapp-preview .attachment-preview-actions a { color: var(--accent-ink); }
 .whatsapp-preview :deep(.pdf-preview),
 .whatsapp-preview :deep(.pdf-page) { background: #111b20; }
 

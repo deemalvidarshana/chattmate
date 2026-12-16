@@ -116,6 +116,15 @@ const handleNavigation = () => {
     min-width: 0;
 }
 
+.logo-container :deep(.scalemiq-logo) {
+    height: 27px;
+    max-width: 100%;
+}
+
+.sidebar.collapsed .logo-container :deep(.scalemiq-logo) {
+    height: 32px;
+}
+
 .sidebar-nav {
     flex: 1;
     padding: 18px 14px;
@@ -189,7 +198,7 @@ const handleNavigation = () => {
     font-weight: var(--font-weight-semibold);
 }
 
-/* Lime accent bar on the active item */
+/* Accent bar on the active item */
 .nav-bar {
     position: absolute;
     left: 0;
@@ -197,7 +206,7 @@ const handleNavigation = () => {
     bottom: 9px;
     width: 3px;
     border-radius: 3px;
-    background: var(--accent-solid);
+    background: var(--accent-ink);
     opacity: 0;
 }
 

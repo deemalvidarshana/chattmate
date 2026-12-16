@@ -15,7 +15,7 @@
   gap: var(--space-sm);
   line-height: 1.4;
   background: var(--accent-solid);
-  color: #0B0C10;
+  color: var(--scalemiq-filled-control-ink, #0B0C10);
 }
 
 .btn:hover {
@@ -39,12 +39,17 @@
 
 .btn-primary {
   background: var(--accent-solid);
-  color: #0B0C10;
+  color: var(--scalemiq-filled-control-ink, #0B0C10);
   border-color: transparent;
 }
 
 .btn-primary:hover {
   opacity: 0.88;
+}
+
+body:has(.scalemiq-app) .btn-primary:not(:disabled):hover {
+  background: var(--scalemiq-teal-hover);
+  opacity: 1;
 }
 
 .btn-secondary {
@@ -216,7 +221,7 @@
 .step-indicator.completed {
   background: var(--accent-solid);
   border-color: var(--accent-ink);
-  color: #0B0C10;
+  color: var(--scalemiq-filled-control-ink, #0B0C10);
 }
 
 .step-details h3 {

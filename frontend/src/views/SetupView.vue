@@ -16,7 +16,6 @@ limitations under the License.
 
 <script setup lang="ts">
 import ScalemiqLogo from '@/components/common/ScalemiqLogo.vue'
-import ScalemiqAuthBrand from '@/components/common/ScalemiqAuthBrand.vue'
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import type { OrganizationCreate } from '@/types/organization'
@@ -228,153 +227,155 @@ const handleSubmit = async () => {
 
 <template>
     <div v-if="!checkingOrganization" class="auth-page">
-        <!-- Left: form panel -->
-        <div class="form-panel">
-            <router-link to="/" class="auth-logo" aria-label="Scalemiq mini home">
-                <ScalemiqLogo />
-            </router-link>
-
-            <!-- Post-signup state: the account exists, the session does not. -->
-            <template v-if="awaitingVerification">
-                <h1 ref="verificationHeading" tabindex="-1" class="auth-title">Check your inbox</h1>
-                <p class="auth-sub">
-                    <template v-if="verificationEmailSent">
-                        We sent a verification link to <strong>{{ submittedEmail }}</strong>.
-                        Click it to activate your workspace and sign in.
-                    </template>
-                    <template v-else>
-                        Your workspace was created, but we couldn't send the verification
-                        email. Contact support and we'll activate it for you.
-                    </template>
-                </p>
-                <div class="auth-form">
-                    <router-link to="/login" class="auth-submit as-link">Back to sign in</router-link>
-                    <p class="signup-prompt">
-                        Wrong address, or nothing arrived?
-                        <router-link to="/login" class="signup-link">Sign in to resend</router-link>
+        <main class="auth-shell">
+            <header class="auth-masthead">
+                <router-link to="/" class="auth-logo" aria-label="Scalemiq mini home">
+                    <ScalemiqLogo tone="dark" />
+                </router-link>
+            </header>
+            <div class="form-panel">
+                <!-- Post-signup state: the account exists, the session does not. -->
+                <template v-if="awaitingVerification">
+                    <h1 ref="verificationHeading" tabindex="-1" class="auth-title">Check your inbox</h1>
+                    <p class="auth-sub">
+                        <template v-if="verificationEmailSent">
+                            We sent a verification link to <strong>{{ submittedEmail }}</strong>.
+                            Click it to activate your workspace and sign in.
+                        </template>
+                        <template v-else>
+                            Your workspace was created, but we couldn't send the verification
+                            email. Contact support and we'll activate it for you.
+                        </template>
                     </p>
-                </div>
-            </template>
-
-            <template v-else>
-                <ol class="signup-progress" aria-label="Signup progress" role="list">
-                    <li v-for="(item, index) in steps" :key="item.label"
-                        :aria-current="index === step ? 'step' : undefined"
-                        :class="{ completed: index < step }">
-                        <span class="step-number" aria-hidden="true">{{ index < step ? '✓' : index + 1 }}</span>
-                        <span>{{ item.label }}</span>
-                    </li>
-                </ol>
-                <h1 ref="stepHeading" tabindex="-1" class="auth-title">{{ steps[step]?.title }}</h1>
-                <p class="auth-sub">{{ steps[step]?.description }}</p>
-
-                <form @submit.prevent="handleSubmit" class="auth-form signup-form" novalidate>
-                    <div v-if="step === 0" class="field">
-                        <label for="orgName">Workspace name</label>
-                        <input id="orgName" v-model="orgData.name" type="text" required
-                               :class="{ invalid: orgNameTouched && !isOrgNameValid }"
-                               @input="handleOrgNameInput(orgData.name)"
-                               placeholder="Acme Inc." autocomplete="organization" />
-                        <p v-if="orgNameTouched && !isOrgNameValid" class="field-error">
-                            Use 2–100 characters: letters, numbers, spaces, and - ' &amp; .
+                    <div class="auth-form">
+                        <router-link to="/login" class="auth-submit as-link">Back to sign in</router-link>
+                        <p class="signup-prompt">
+                            Wrong address, or nothing arrived?
+                            <router-link to="/login" class="signup-link">Sign in to resend</router-link>
                         </p>
                     </div>
+                </template>
 
-                    <div v-if="step === 0" class="field">
-                        <label for="domain">Company domain</label>
-                        <input id="domain" v-model="orgData.domain" type="text" required
-                               :class="{ invalid: domainTouched && !isDomainValid }"
-                               @input="handleDomainInput(orgData.domain)"
-                               placeholder="acme.com" autocomplete="url" />
-                        <p v-if="domainTouched && !isDomainValid" class="field-error">
-                            Enter a domain like acme.com — no https:// or trailing slash.
-                        </p>
-                    </div>
+                <template v-else>
+                    <p class="auth-kicker">Step {{ step + 1 }} of {{ steps.length }}</p>
+                    <h1 ref="stepHeading" tabindex="-1" class="auth-title">{{ steps[step]?.title }}</h1>
+                    <p class="auth-sub">{{ steps[step]?.description }}</p>
+                    <ol class="signup-progress" aria-label="Signup progress" role="list">
+                        <li v-for="(item, index) in steps" :key="item.label"
+                            :aria-current="index === step ? 'step' : undefined"
+                            :class="{ completed: index < step }">
+                            <span class="step-number" aria-hidden="true">{{ index < step ? '✓' : index + 1 }}</span>
+                            <span>{{ item.label }}</span>
+                        </li>
+                    </ol>
 
-                    <div v-if="step === 1" class="field">
-                        <label for="adminName">Your name</label>
-                        <input id="adminName" v-model="orgData.admin_name" type="text" required
-                               :class="{ invalid: adminNameTouched && !isAdminNameValid }"
-                               @input="handleAdminNameInput(orgData.admin_name)"
-                               placeholder="Alex Morgan" autocomplete="name" />
-                        <p v-if="adminNameTouched && !isAdminNameValid" class="field-error">
-                            Use 2–100 characters: letters, numbers, spaces, hyphens and apostrophes.
-                        </p>
-                    </div>
-
-                    <div v-if="step === 1" class="field">
-                        <label for="adminEmail">Work email</label>
-                        <input id="adminEmail" v-model="orgData.admin_email" type="email" required
-                               :class="{ invalid: emailTouched && !isEmailValid }"
-                               @input="handleEmailInput(orgData.admin_email)"
-                               placeholder="you@acme.com" autocomplete="email" />
-                        <p v-if="emailTouched && !isEmailValid" class="field-error">
-                            Please enter a valid email address.
-                        </p>
-                    </div>
-
-                    <div v-if="step === 2" class="field">
-                        <label for="adminPassword">Password</label>
-                        <input id="adminPassword" v-model="orgData.admin_password" type="password" required
-                               @input="handlePasswordInput(orgData.admin_password)"
-                               placeholder="••••••••" autocomplete="new-password" />
-                        <div v-if="passwordTouched" class="pw-meter">
-                            <div class="pw-track">
-                                <div class="pw-fill"
-                                     :style="{ width: `${(passwordStrength.score / 5) * 100}%` }"
-                                     :class="passwordStrength.score < 3 ? 'weak' : passwordStrength.score < 5 ? 'medium' : 'strong'"></div>
-                            </div>
-                            <ul class="pw-reqs">
-                                <li :class="{ met: passwordStrength.hasMinLength }">At least 8 characters</li>
-                                <li :class="{ met: passwordStrength.hasUpperCase }">An uppercase letter</li>
-                                <li :class="{ met: passwordStrength.hasLowerCase }">A lowercase letter</li>
-                                <li :class="{ met: passwordStrength.hasNumber }">A number</li>
-                                <li :class="{ met: passwordStrength.hasSpecialChar }">A special character (!@#$%^&amp;*)</li>
-                            </ul>
+                    <form @submit.prevent="handleSubmit" class="auth-form signup-form" novalidate>
+                        <div v-if="step === 0" class="field">
+                            <label for="orgName">Workspace name</label>
+                            <input id="orgName" v-model="orgData.name" type="text" required
+                                   :class="{ invalid: orgNameTouched && !isOrgNameValid }"
+                                   @input="handleOrgNameInput(orgData.name)"
+                                   placeholder="Acme Inc." autocomplete="organization" />
+                            <p v-if="orgNameTouched && !isOrgNameValid" class="field-error">
+                                Use 2–100 characters: letters, numbers, spaces, and - ' &amp; .
+                            </p>
                         </div>
-                    </div>
 
-                    <div v-if="step === 2" class="field">
-                        <label for="confirmPassword">Confirm password</label>
-                        <input id="confirmPassword" v-model="confirmPassword" type="password" required
-                               :class="{ invalid: confirmTouched && !passwordsMatch }"
-                               @blur="confirmTouched = true"
-                               placeholder="••••••••" autocomplete="new-password" />
-                        <p v-if="confirmTouched && !passwordsMatch" class="field-error">
-                            Passwords do not match.
+                        <div v-if="step === 0" class="field">
+                            <label for="domain">Company domain</label>
+                            <input id="domain" v-model="orgData.domain" type="text" required
+                                   :class="{ invalid: domainTouched && !isDomainValid }"
+                                   @input="handleDomainInput(orgData.domain)"
+                                   placeholder="acme.com" autocomplete="url" />
+                            <p v-if="domainTouched && !isDomainValid" class="field-error">
+                                Enter a domain like acme.com — no https:// or trailing slash.
+                            </p>
+                        </div>
+
+                        <div v-if="step === 1" class="field">
+                            <label for="adminName">Your name</label>
+                            <input id="adminName" v-model="orgData.admin_name" type="text" required
+                                   :class="{ invalid: adminNameTouched && !isAdminNameValid }"
+                                   @input="handleAdminNameInput(orgData.admin_name)"
+                                   placeholder="Alex Morgan" autocomplete="name" />
+                            <p v-if="adminNameTouched && !isAdminNameValid" class="field-error">
+                                Use 2–100 characters: letters, numbers, spaces, hyphens and apostrophes.
+                            </p>
+                        </div>
+
+                        <div v-if="step === 1" class="field">
+                            <label for="adminEmail">Work email</label>
+                            <input id="adminEmail" v-model="orgData.admin_email" type="email" required
+                                   :class="{ invalid: emailTouched && !isEmailValid }"
+                                   @input="handleEmailInput(orgData.admin_email)"
+                                   placeholder="you@acme.com" autocomplete="email" />
+                            <p v-if="emailTouched && !isEmailValid" class="field-error">
+                                Please enter a valid email address.
+                            </p>
+                        </div>
+
+                        <div v-if="step === 2" class="field">
+                            <label for="adminPassword">Password</label>
+                            <input id="adminPassword" v-model="orgData.admin_password" type="password" required
+                                   @input="handlePasswordInput(orgData.admin_password)"
+                                   placeholder="••••••••" autocomplete="new-password" />
+                            <div v-if="passwordTouched" class="pw-meter">
+                                <div class="pw-track">
+                                    <div class="pw-fill"
+                                         :style="{ width: `${(passwordStrength.score / 5) * 100}%` }"
+                                         :class="passwordStrength.score < 3 ? 'weak' : passwordStrength.score < 5 ? 'medium' : 'strong'"></div>
+                                </div>
+                                <ul class="pw-reqs">
+                                    <li :class="{ met: passwordStrength.hasMinLength }">At least 8 characters</li>
+                                    <li :class="{ met: passwordStrength.hasUpperCase }">An uppercase letter</li>
+                                    <li :class="{ met: passwordStrength.hasLowerCase }">A lowercase letter</li>
+                                    <li :class="{ met: passwordStrength.hasNumber }">A number</li>
+                                    <li :class="{ met: passwordStrength.hasSpecialChar }">A special character (!@#$%^&amp;*)</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <div v-if="step === 2" class="field">
+                            <label for="confirmPassword">Confirm password</label>
+                            <input id="confirmPassword" v-model="confirmPassword" type="password" required
+                                   :class="{ invalid: confirmTouched && !passwordsMatch }"
+                                   @blur="confirmTouched = true"
+                                   placeholder="••••••••" autocomplete="new-password" />
+                            <p v-if="confirmTouched && !passwordsMatch" class="field-error">
+                                Passwords do not match.
+                            </p>
+                        </div>
+
+                        <div v-if="error" class="auth-error" role="alert">{{ error }}</div>
+
+                        <p v-if="step === 2" class="legal-note">
+                            By creating a workspace, you agree to the
+                            <a href="/terms.html" class="signup-link">Terms &amp; Conditions</a>.
+                            See our <a href="/privacy.html" class="signup-link">Privacy Policy</a>.
                         </p>
-                    </div>
 
-                    <div v-if="error" class="auth-error" role="alert">{{ error }}</div>
+                        <div class="wizard-actions">
+                            <button v-if="step > 0" type="button" class="auth-back" :disabled="loading"
+                                    @click="goToStep(step - 1)">Back</button>
+                            <button type="submit" class="auth-submit" :disabled="loading">
+                                {{ loading ? 'Creating workspace…' : step < 2 ? 'Next' : 'Create workspace' }}
+                            </button>
+                        </div>
 
-                    <p v-if="step === 2" class="legal-note">
-                        By creating a workspace, you agree to the
-                        <a href="/terms.html" class="signup-link">Terms &amp; Conditions</a>.
-                        See our <a href="/privacy.html" class="signup-link">Privacy Policy</a>.
-                    </p>
-
-                    <div class="wizard-actions">
-                        <button v-if="step > 0" type="button" class="auth-back" :disabled="loading"
-                                @click="goToStep(step - 1)">Back</button>
-                        <button type="submit" class="auth-submit" :disabled="loading">
-                            {{ loading ? 'Creating workspace…' : step < 2 ? 'Next' : 'Create workspace' }}
-                        </button>
-                    </div>
-
-                    <p class="signup-prompt">
-                        Already have an account?
-                        <router-link to="/login" class="signup-link">Sign in</router-link>
-                    </p>
-                </form>
-            </template>
-
+                        <p class="signup-prompt">
+                            Already have an account?
+                            <router-link to="/login" class="signup-link">Sign in</router-link>
+                        </p>
+                    </form>
+                </template>
+            </div>
             <LegalLinks />
             <div class="install-hint-slot">
                 <InstallPrompt />
             </div>
-        </div>
+        </main>
+        <div class="auth-visual" aria-hidden="true"></div>
 
-        <ScalemiqAuthBrand mode="signup" />
     </div>
 
     <div v-else class="loading-screen">
@@ -496,8 +497,8 @@ const handleSubmit = async () => {
     border-bottom: 2px solid var(--o12);
 }
 .signup-progress li[aria-current="step"], .signup-progress li.completed {
-    color: var(--accent-ink);
-    border-color: var(--accent-ink);
+    color: var(--auth-focus);
+    border-color: var(--auth-focus);
 }
 .step-number {
     display: grid;
@@ -520,8 +521,8 @@ const handleSubmit = async () => {
     padding: 0 20px;
     background: transparent;
     border: 1px solid var(--o16);
-    border-radius: 999px;
-    color: var(--text);
+    border-radius: 0;
+    color: var(--auth-title);
     cursor: pointer;
     font: inherit;
 }

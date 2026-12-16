@@ -16,7 +16,6 @@ limitations under the License.
 
 <script setup lang="ts">
 import ScalemiqLogo from '@/components/common/ScalemiqLogo.vue'
-import ScalemiqAuthBrand from '@/components/common/ScalemiqAuthBrand.vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { authService } from '@/services/auth'
@@ -287,62 +286,61 @@ const handleVerifyAndResetPassword = async () => {
 
 <template>
     <div class="auth-page">
-        <!-- Left: form panel -->
-        <div class="form-panel">
-            <!-- Logo mark -->
-            <router-link to="/" class="auth-logo" aria-label="Scalemiq mini home">
-                <ScalemiqLogo />
-            </router-link>
+        <main class="auth-shell">
+            <header class="auth-masthead">
+                <router-link to="/" class="auth-logo" aria-label="Scalemiq mini home">
+                    <ScalemiqLogo tone="dark" />
+                </router-link>
+            </header>
+            <div class="form-panel">
+                <h1 class="auth-title">Welcome back</h1>
+                <p class="auth-sub">Use your work email to sign in.</p>
 
-            <h1 class="auth-title">Welcome back</h1>
-            <p class="auth-sub">Sign in to your Scalemiq mini workspace.</p>
+                <form @submit.prevent="handleLogin" class="auth-form">
+                    <div class="field">
+                        <label for="email">Email</label>
+                        <input id="email" v-model="email" type="email" required placeholder="you@company.com" autocomplete="email" />
+                    </div>
 
-            <form @submit.prevent="handleLogin" class="auth-form">
-                <div class="field">
-                    <label for="email">Email</label>
-                    <input id="email" v-model="email" type="email" required placeholder="you@company.com" autocomplete="email" />
-                </div>
+                    <div class="field">
+                        <label for="password">Password</label>
+                        <input id="password" v-model="password" type="password" required placeholder="••••••••" autocomplete="current-password" />
+                    </div>
 
-                <div class="field">
-                    <label for="password">Password</label>
-                    <input id="password" v-model="password" type="password" required placeholder="••••••••" autocomplete="current-password" />
-                    <a href="#" @click.prevent="openForgotPasswordModal" class="forgot-link">Forgot password?</a>
-                </div>
+                    <div v-if="error" class="auth-error" role="alert">
+                        {{ error }}
+                        <button v-if="needsVerification && resendState !== 'sent'" type="button"
+                                class="inline-action" :disabled="resendState === 'sending'"
+                                @click="resendVerification">
+                            {{ resendState === 'sending' ? 'Sending…' : 'Resend verification email' }}
+                        </button>
+                        <span v-else-if="needsVerification" class="inline-done">
+                            Sent — check your inbox.
+                        </span>
+                    </div>
 
-                <div v-if="error" class="auth-error" role="alert">
-                    {{ error }}
-                    <button v-if="needsVerification && resendState !== 'sent'" type="button"
-                            class="inline-action" :disabled="resendState === 'sending'"
-                            @click="resendVerification">
-                        {{ resendState === 'sending' ? 'Sending…' : 'Resend verification email' }}
+                    <button type="submit" class="auth-submit" :disabled="isLoading">
+                        <span v-if="isLoading">{{ router.currentRoute.value.query.embedded === 'true' ? 'Connecting…' : 'Signing in…' }}</span>
+                        <span v-else>Sign In</span>
                     </button>
-                    <span v-else-if="needsVerification" class="inline-done">
-                        Sent — check your inbox.
-                    </span>
-                </div>
+                    <a href="#" @click.prevent="openForgotPasswordModal" class="forgot-link">Forgot password?</a>
 
-                <button type="submit" class="auth-submit" :disabled="isLoading">
-                    <span v-if="isLoading">{{ router.currentRoute.value.query.embedded === 'true' ? 'Connecting…' : 'Signing in…' }}</span>
-                    <span v-else>Sign In</span>
-                </button>
-
-                <!-- Shown unconditionally: signup is a core capability here, not
-                     an enterprise add-on. Gated on hasEnterpriseModule, this was
-                     invisible on a community build, leaving new customers with no
-                     route to create a workspace. -->
-                <p class="signup-prompt">
-                    Don't have an account?
-                    <a href="#" @click.prevent="navigateToSignup" class="signup-link">Sign up</a>
-                </p>
-            </form>
-
+                    <!-- Shown unconditionally: signup is a core capability here, not
+                         an enterprise add-on. Gated on hasEnterpriseModule, this was
+                         invisible on a community build, leaving new customers with no
+                         route to create a workspace. -->
+                    <p class="signup-prompt">
+                        Don't have an account?
+                        <a href="#" @click.prevent="navigateToSignup" class="signup-link">Sign up</a>
+                    </p>
+                </form>
+            </div>
             <LegalLinks />
             <div class="install-hint-slot">
                 <InstallPrompt />
             </div>
-        </div>
-
-        <ScalemiqAuthBrand mode="login" />
+        </main>
+        <div class="auth-visual" aria-hidden="true"></div>
 
         <!-- Forgot Password Modal -->
         <div v-if="showForgotPasswordModal" class="modal-overlay">
@@ -675,23 +673,6 @@ const handleVerifyAndResetPassword = async () => {
     padding: 10px 14px;
     font-size: 13.5px;
 }
-
-.modal-submit-btn {
-    width: 100%;
-    padding: 13px;
-    background: var(--accent-solid);
-    color: var(--on-accent-solid);
-    border: none;
-    border-radius: 12px;
-    font-family: var(--font-sans);
-    font-weight: 600;
-    font-size: 15px;
-    cursor: pointer;
-    transition: opacity 0.18s;
-}
-
-.modal-submit-btn:hover:not(:disabled) { opacity: 0.88; }
-.modal-submit-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .modal-actions {
     display: flex;

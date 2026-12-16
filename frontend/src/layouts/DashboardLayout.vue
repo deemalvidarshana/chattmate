@@ -218,7 +218,7 @@ const openNotificationsFromSheet = () => {
 </script>
 
 <template>
-    <div class="dashboard-layout" :class="layoutClasses">
+    <div class="dashboard-layout scalemiq-app" :class="layoutClasses">
         <!-- Backdrop for mobile -->
         <div 
             v-if="!props.hideSidebar && isSidebarOpen" 

@@ -1,95 +1,139 @@
 .auth-page {
+    --auth-bg: var(--scalemiq-slate, #292f3b);
+    --auth-card: #fff;
+    --auth-line: #c6cbd3;
+    --auth-title: #141820;
+    --auth-text: #4b535f;
+    --auth-focus: #16684b;
+    --auth-btn: #324f57;
+    --auth-btn-hover: #28434b;
+    --auth-btn-text: #ffffff;
+    --text: var(--auth-title);
+    --text3: var(--auth-title);
+    --muted: var(--auth-text);
+    --muted2: var(--auth-text);
+    --faint: var(--auth-text);
+    --surface: var(--auth-card);
+    --o06: #f4f5f6;
+    --o08: #edf0f2;
+    --o10: #e4e8eb;
+    --o12: #d6dce0;
+    --o16: var(--auth-line);
+    --c-coral: #9a392c;
+    --accent-ink: var(--auth-focus);
+    --accent-solid: var(--auth-btn);
+    --on-accent-solid: var(--auth-btn-text);
     min-height: 100vh;
     min-height: 100dvh;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    background: var(--auth-bg);
-    color: var(--text);
-    padding: clamp(16px, 2vw, 32px);
-    gap: clamp(16px, 2vw, 32px);
+    align-items: center;
+    justify-items: center;
     font-family: var(--font-sans);
-    --auth-bg: var(--bg);
-    --auth-btn: #d9e4d8;
-    --auth-btn-text: #171a18;
+    background: var(--auth-bg);
 }
-
-:global([data-theme="light"]) .auth-page {
-    --auth-bg: #fff;
-    --auth-btn: #171a18;
-    --auth-btn-text: #fff;
-}
-
-.form-panel {
+.auth-shell {
+    width: min(calc(100% - clamp(48px, 9vw, 160px)), 560px);
     min-width: 0;
-    margin: auto;
-    width: min(100%, 456px);
-    padding: clamp(14px, 3vh, 32px) 8px;
+    margin-block: clamp(24px, 6vh, 72px);
 }
-
-.auth-logo { margin-bottom: clamp(16px, 4vh, 36px); width: fit-content; }
+.auth-visual {
+    align-self: stretch;
+    justify-self: stretch;
+    min-width: 0;
+    margin: 18px 18px 18px 0;
+    border-radius: 24px;
+    background: var(--auth-btn) url('/scalemiq-auth-framed.webp') center / cover no-repeat;
+}
+.auth-masthead { text-align: center; margin-bottom: 20px; color: #fff; }
+.auth-logo {
+    display: inline-flex;
+    vertical-align: middle;
+    border-radius: 2px;
+}
 .auth-logo :deep(.scalemiq-logo) { height: 34px; }
+.auth-logo:focus-visible { outline: 2px solid #fff; outline-offset: 5px; }
+.form-panel {
+    width: 100%;
+    min-width: 0;
+    padding: clamp(20px, 4vw, 27px);
+    background: var(--auth-card);
+    border-radius: 5px;
+    color: var(--auth-title);
+}
+.auth-kicker {
+    margin: 0 0 5px;
+    text-align: center;
+    color: var(--auth-text);
+    font-size: .77rem;
+    font-weight: 600;
+}
 .auth-title {
-    font-family: inherit;
-    font-size: clamp(2.1rem, 3vw, 3.2rem);
-    font-weight: 500;
-    letter-spacing: -.06em;
-    margin: 0 0 9px;
-    line-height: 1.05;
+    margin: 0 0 8px;
+    font: 600 clamp(1.5rem, 5vw, 1.9rem)/1.18 var(--font-sans);
+    letter-spacing: -.035em;
+    text-align: center;
+    color: var(--auth-title);
 }
-
 .auth-sub {
-    color: var(--muted);
-    font-size: 1rem;
-    line-height: 1.45;
-    margin: 0 0 clamp(17px, 3vh, 30px);
+    margin: 0 0 23px;
+    text-align: center;
+    color: var(--auth-text);
+    font-size: .95rem;
+    line-height: 1.44;
 }
-
-.auth-form { display: flex; flex-direction: column; gap: 16px; }
-.field { display: grid; gap: 6px; }
-.field label { font-size: .875rem; font-weight: 600; color: var(--text3); }
-
+.auth-form { display: grid; gap: 15px; }
+.field { display: grid; gap: 5px; }
+.field label { font-size: .85rem; font-weight: 600; color: var(--auth-title); }
 .field input {
     width: 100%;
     min-width: 0;
-    background: var(--bg2);
-    border: 1px solid var(--o16);
-    border-radius: 10px;
-    color: var(--text);
-    padding: 11px 13px;
-    min-height: 46px;
+    min-height: 50px;
+    padding: 10px 13px;
+    border-radius: 6px;
+    border: 1px solid #949ba5;
+    background: #fff;
+    color: var(--auth-title);
     font: inherit;
     font-size: 1rem;
 }
-
-.field input::placeholder { color: var(--muted2); }
-.field input:focus { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-
-.auth-form :is(a, button):focus-visible, .auth-logo:focus-visible {
-    outline: 2px solid var(--accent-ink);
-    outline-offset: 4px;
+.field input::placeholder { color: #5c6571; }
+.field input:focus, .auth-form :is(a, button):focus-visible, .modal-submit-btn:focus-visible {
+    outline: 2px solid var(--auth-focus);
+    outline-offset: 2px;
 }
-
-.auth-submit {
+.auth-submit, .modal-submit-btn {
     width: 100%;
-    padding: 12px 18px;
-    min-height: 46px;
+    min-height: 50px;
+    padding: 10px 16px;
+    border: 1px solid transparent;
+    border-radius: 0;
     background: var(--auth-btn);
     color: var(--auth-btn-text);
-    border: 1px solid transparent;
-    border-radius: 999px;
     font: inherit;
     font-weight: 600;
     cursor: pointer;
 }
-
-.auth-submit:hover:not(:disabled) { opacity: .84; }
-.auth-submit:disabled { opacity: .48; cursor: not-allowed; }
-.signup-prompt { text-align: center; font-size: .875rem; color: var(--muted); margin: 0; }
-.signup-link { color: var(--accent-ink); font-weight: 600; text-underline-offset: 3px; }
+.auth-submit:hover:not(:disabled), .modal-submit-btn:hover:not(:disabled) { background: var(--auth-btn-hover); }
+.auth-submit:disabled, .modal-submit-btn:disabled { opacity: .5; cursor: not-allowed; }
+.form-panel .forgot-link { color: var(--auth-title); justify-self: center; margin: 0; }
+.signup-prompt { margin: 0; text-align: center; font-size: .86rem; color: var(--auth-text); }
+.signup-link, .form-panel .forgot-link { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.signup-link { color: var(--auth-focus); }
+.auth-shell :deep(.legal-links) { color: #e0e6ec; margin-top: 18px; }
+.auth-shell :deep(.legal-links a:hover) { color: #fff; }
+.auth-shell :deep(.legal-links a:focus-visible) { outline-color: #fff; }
 .install-hint-slot { display: none; }
-
-@media (max-width: 900px) { .auth-page { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 768px) {
-    .form-panel { margin: 0 auto; }
-    .install-hint-slot { display: block; margin-top: var(--space-lg); padding-bottom: var(--safe-bottom); }
+    .install-hint-slot { display: block; margin-top: var(--space-lg); }
+}
+@media (max-width: 480px) {
+    .auth-masthead { margin-bottom: 16px; }
+    .auth-logo :deep(.scalemiq-logo) { height: 29px; }
+}
+
+@media (max-width: 960px) {
+    .auth-page { grid-template-columns: minmax(0, 1fr); padding-inline: 16px; }
+    .auth-shell { width: min(100%, 560px); margin-block: 24px; }
+    .auth-visual { display: none; }
 }
