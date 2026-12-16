@@ -71,7 +71,7 @@ const {
 // not even registered, so the user silently ended up on /ai-agents instead.
 const getInitialRoute = () => resolveLandingRoute()
 
-const handleLogin = async (event: SubmitEvent) => {
+const handleLogin = async (event: Event) => {
     if (isLoading.value) return
 
     // Some desktop password managers fill the controls without firing input events.
