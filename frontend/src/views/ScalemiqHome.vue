@@ -309,9 +309,10 @@ onMounted(() => {
       el.classList.add('letters-ready')
       letterObserver?.observe(el)
     })
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
     videoObserver = new IntersectionObserver(([entry]) => {
       if (!video.value || sound.value) return
-      if (entry?.isIntersecting && !reduce.value) void video.value.play().catch(() => {})
+      if (entry && entry.intersectionRatio >= .24 && !reduce.value && !saveData) void video.value.play().catch(() => {})
       else video.value.pause()
     }, { threshold: .24 })
     if (video.value) videoObserver.observe(video.value)
@@ -361,9 +362,11 @@ onUnmounted(() => {
         <RouterLink to="/signup" class="pill hero-cta">Get started <span aria-hidden="true">↗</span></RouterLink>
         </div>
         <div class="showreel">
-          <video ref="video" :muted="!sound" :controls="sound" :loop="!sound" playsinline preload="metadata" :poster="assets + 'scalemiq-support-poster.jpg'" :src="assets + 'scalemiq-demo-hd.mp4'" aria-label="Scalemiq mini overview video"></video>
+          <video ref="video" :muted="!sound" :controls="sound" :loop="!sound" playsinline preload="none" :poster="assets + 'scalemiq-overview-poster-v2.webp'" :src="assets + 'scalemiq-overview-1080-v2.mp4'" aria-label="Scalemiq mini overview video" @error="videoError = true">
+            <track kind="captions" srclang="en" label="English" :src="assets + 'scalemiq-overview-en-v2.vtt'" />
+          </video>
           <button v-if="!sound" type="button" class="play" aria-label="Play the Scalemiq overview with sound" @click="playWithSound"><span aria-hidden="true">▶</span></button>
-          <a v-if="videoError" class="video-link" :href="assets + 'scalemiq-demo-hd.mp4'">Open the overview video</a>
+          <a v-if="videoError" class="video-link" :href="assets + 'scalemiq-overview-1080-v2.mp4'">Open the overview video</a>
         </div>
       </section>
       <section id="mini-integrations" class="wrap proof" aria-label="Scalemiq integrations and features">
