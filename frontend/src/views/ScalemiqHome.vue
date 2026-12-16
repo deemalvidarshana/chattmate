@@ -120,10 +120,10 @@ const metrics = ref<HTMLElement>()
 const carousel = ref<HTMLElement>()
 const demoStep = ref(0)
 const demoVideos = [
-  { src: 'connected-channels-mobile.mp4?crop=7', poster: 'connected-channels-mobile.webp?crop=7', label: 'Mobile recording of the available Growmiq integrations' },
-  { src: 'support-demo-start.mp4', poster: 'support-demo-start.webp', label: 'Edited demo: a customer starts a chat' },
-  { src: 'support-demo-reply.mp4?dots=2', poster: 'support-demo-reply.webp', label: 'Edited demo: Scalemiq AI replies in the chat' },
-  { src: 'support-demo-handoff.mp4', poster: 'support-demo-handoff.webp', label: 'Edited demo: the team can take over in the shared inbox' },
+  { src: 'connected-channels-sage.mp4', poster: 'connected-channels-sage.webp', label: 'Mobile recording of the available Growmiq integrations' },
+  { src: 'support-demo-start-sage.mp4', poster: 'support-demo-start-sage.webp', label: 'Edited demo: a customer starts a chat' },
+  { src: 'support-demo-reply-sage.mp4', poster: 'support-demo-reply-sage.webp', label: 'Edited demo: Scalemiq AI replies in the chat' },
+  { src: 'support-demo-handoff-sage.mp4', poster: 'support-demo-handoff-sage.webp', label: 'Edited demo: the team can take over in the shared inbox' },
 ]
 const integrationVideo = ref<HTMLVideoElement>()
 const integrationPlaying = ref(false)
@@ -443,7 +443,7 @@ onUnmounted(() => {
         <RouterLink to="/signup" class="pill hero-cta">Get started <span aria-hidden="true">↗</span></RouterLink>
         </div>
         <div ref="reelFrame" class="showreel">
-          <video ref="video" :muted="!sound" :loop="!sound" playsinline preload="none" :poster="assets + 'scalemiq-overview-poster-v2.webp'" :src="assets + 'scalemiq-overview-1080-v2.mp4'" aria-label="Scalemiq mini overview video" @loadedmetadata="syncReel" @durationchange="syncReel" @timeupdate="syncReel" @play="syncReel" @pause="syncReel" @ended="syncReel" @volumechange="syncReel" @ratechange="syncReel" @error="videoError = true">
+          <video ref="video" :muted="!sound" :loop="!sound" playsinline preload="none" :poster="assets + 'scalemiq-overview-poster-v3.webp'" :src="assets + 'scalemiq-overview-1080-v3.mp4'" aria-label="Scalemiq mini overview video" @loadedmetadata="syncReel" @durationchange="syncReel" @timeupdate="syncReel" @play="syncReel" @pause="syncReel" @ended="syncReel" @volumechange="syncReel" @ratechange="syncReel" @error="videoError = true">
             <track kind="captions" srclang="en" label="English" :src="assets + 'scalemiq-overview-en-v2.vtt'" />
           </video>
           <button v-if="!sound" type="button" class="play" aria-label="Play the Scalemiq overview with sound" @click="playWithSound"><span aria-hidden="true">▶</span></button>
@@ -474,7 +474,7 @@ onUnmounted(() => {
               <svg viewBox="0 0 28 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="7" width="16" height="10" rx="2"/><path v-if="!reelFullscreen" d="M2 8V5a2 2 0 0 1 2-2h3m14 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-14 0H4a2 2 0 0 1-2-2v-3"/><path v-else d="M2 8h5V3m14 0v5h5m0 8h-5v5m-14 0v-5H2"/></svg>
             </button>
           </div>
-          <a v-if="videoError" class="video-link" :href="assets + 'scalemiq-overview-1080-v2.mp4'">Open the overview video</a>
+          <a v-if="videoError" class="video-link" :href="assets + 'scalemiq-overview-1080-v3.mp4'">Open the overview video</a>
         </div>
       </section>
       <section id="mini-integrations" class="wrap proof" aria-label="Scalemiq integrations and features">
