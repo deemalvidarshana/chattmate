@@ -16,6 +16,7 @@ limitations under the License.
 
 <script setup lang="ts">
 import ScalemiqLogo from '@/components/common/ScalemiqLogo.vue'
+import ScalemiqAuthBrand from '@/components/common/ScalemiqAuthBrand.vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { authService } from '@/services/auth'
@@ -289,12 +290,12 @@ const handleVerifyAndResetPassword = async () => {
         <!-- Left: form panel -->
         <div class="form-panel">
             <!-- Logo mark -->
-            <div class="auth-logo">
+            <router-link to="/" class="auth-logo" aria-label="Scalemiq mini home">
                 <ScalemiqLogo />
-            </div>
+            </router-link>
 
             <h1 class="auth-title">Welcome back</h1>
-            <p class="auth-sub">Sign in to continue to your dashboard</p>
+            <p class="auth-sub">Sign in to your Scalemiq mini workspace.</p>
 
             <form @submit.prevent="handleLogin" class="auth-form">
                 <div class="field">
@@ -341,36 +342,7 @@ const handleVerifyAndResetPassword = async () => {
             </div>
         </div>
 
-        <!-- Right: brand panel with aurora -->
-        <div class="brand-panel">
-            <div class="aurora-blob blob-lime"></div>
-            <div class="aurora-blob blob-purple"></div>
-            <div class="aurora-blob blob-teal"></div>
-
-            <div class="brand-copy">
-                <!-- Siri orb -->
-                <div class="orb">
-                    <div class="orb-glow"></div>
-                    <div class="orb-gradient"></div>
-                    <div class="orb-core"></div>
-                    <div class="orb-ring"></div>
-                </div>
-
-                <div class="brand-badge">
-                    <span class="badge-dot"></span>
-                    open source · MCP-native
-                </div>
-
-                <h2>Support that <em>learns itself.</em></h2>
-                <p class="brand-lede">Reads your knowledge base, answers in any chat design, hands off to humans, and even answers other AI agents over open MCP.</p>
-
-                <ul class="feature-list">
-                    <li><span class="check">✓</span> Auto-learning knowledge base — drop a PDF or URL</li>
-                    <li><span class="check">✓</span> Human handoff with full context</li>
-                    <li><span class="check">✓</span> Self-host or cloud — bring your own models</li>
-                </ul>
-            </div>
-        </div>
+        <ScalemiqAuthBrand mode="login" />
 
         <!-- Forgot Password Modal -->
         <div v-if="showForgotPasswordModal" class="modal-overlay">
@@ -504,120 +476,9 @@ const handleVerifyAndResetPassword = async () => {
     </div>
 </template>
 
+<style scoped src="./ScalemiqAuth.css"></style>
+
 <style scoped>
-/* Auth page is always dark — do not inherit app theme */
-.auth-page {
-    min-height: 100vh;
-    display: grid;
-    grid-template-columns: 1.02fr .98fr;
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--font-sans);
-}
-
-/* ── Form panel ── */
-.form-panel {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding: 60px 56px;
-    background: var(--bg);
-    min-height: 100vh;
-    min-height: 100dvh;
-}
-
-/* Install hint (design: dashed card under the form) — mobile only */
-.install-hint-slot {
-    display: none;
-    margin-top: var(--space-lg);
-    padding-bottom: var(--safe-bottom);
-}
-
-@media (max-width: 768px) {
-    .install-hint-slot {
-        display: block;
-    }
-}
-
-.auth-logo {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 44px;
-}
-
-.auth-title {
-    font-family: var(--font-display);
-    font-size: 40px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    color: var(--text);
-    margin-bottom: 10px;
-    line-height: 1.1;
-}
-
-.auth-sub {
-    color: var(--muted);
-    font-size: 15px;
-    margin-bottom: 36px;
-}
-
-/* Form */
-.auth-form {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    max-width: 400px;
-}
-
-.field {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-}
-
-.field-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.field label {
-    font-size: 13.5px;
-    font-weight: 500;
-    color: var(--text3);
-}
-
-.field input {
-    width: 100%;
-    padding: 14px 16px;
-    background: var(--o04);
-    border: 1px solid var(--o12);
-    border-radius: 12px;
-    color: var(--text);
-    font-family: var(--font-sans);
-    font-size: 15px;
-    transition: border-color 0.18s, box-shadow 0.18s;
-}
-
-.field input::placeholder { color: var(--faint); }
-
-.field input:focus {
-    outline: none;
-    border-color: var(--accent-ink);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-ink) 15%, transparent);
-}
-
-.field input:-webkit-autofill,
-.field input:-webkit-autofill:hover,
-.field input:-webkit-autofill:focus {
-    -webkit-box-shadow: 0 0 0 1000px var(--bg2) inset !important;
-    -webkit-text-fill-color: var(--text) !important;
-    caret-color: var(--text);
-    border: 1px solid var(--o12) !important;
-    transition: background-color 9999s ease-in-out 0s;
-}
-
 .forgot-link {
     align-self: flex-end;
     margin-top: 2px;
@@ -658,213 +519,6 @@ const handleVerifyAndResetPassword = async () => {
     opacity: 0.85;
 }
 
-.auth-submit {
-    width: 100%;
-    padding: 15px;
-    background: var(--accent-solid);
-    color: var(--on-accent-solid);
-    border: none;
-    border-radius: 12px;
-    font-family: var(--font-sans);
-    font-weight: 600;
-    font-size: 15px;
-    cursor: pointer;
-    transition: opacity 0.18s;
-}
-
-.auth-submit:hover:not(:disabled) { opacity: 0.88; }
-.auth-submit:disabled { opacity: 0.45; cursor: not-allowed; }
-
-.signup-prompt {
-    text-align: center;
-    font-size: 14px;
-    color: var(--muted2);
-}
-
-.signup-link {
-    color: var(--accent-ink);
-    text-decoration: none;
-    font-weight: 500;
-}
-.signup-link:hover { text-decoration: underline; }
-
-/* ── Brand panel ── */
-.brand-panel {
-    position: relative;
-    background: linear-gradient(160deg, var(--bg-elevated), var(--bg-deep));
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding: 56px 6vw;
-    min-height: 100vh;
-    border-left: 1px solid var(--o06);
-}
-
-/* Aurora blobs */
-.aurora-blob {
-    position: absolute;
-    border-radius: 50%;
-    filter: blur(80px);
-    animation: cm-aurora 14s ease-in-out infinite;
-}
-
-.blob-lime {
-    width: 420px;
-    height: 420px;
-    background: radial-gradient(circle, color-mix(in srgb, var(--accent-solid) 32%, transparent), color-mix(in srgb, var(--accent-solid) 6%, transparent));
-    top: -80px;
-    right: -60px;
-    animation-duration: 16s;
-}
-
-.blob-purple {
-    width: 360px;
-    height: 360px;
-    background: radial-gradient(circle, color-mix(in srgb, var(--c-purple) 28%, transparent), color-mix(in srgb, var(--c-purple) 4%, transparent));
-    top: 20%;
-    left: -80px;
-    animation-duration: 20s;
-    animation-delay: -5s;
-}
-
-.blob-teal {
-    width: 300px;
-    height: 300px;
-    background: radial-gradient(circle, color-mix(in srgb, var(--c-teal) 22%, transparent), color-mix(in srgb, var(--c-teal) 3%, transparent));
-    bottom: 15%;
-    right: 10%;
-    animation-duration: 18s;
-    animation-delay: -9s;
-}
-
-/* Brand copy */
-.brand-copy {
-    position: relative;
-    z-index: 1;
-    max-width: 460px;
-}
-
-/* Siri orb */
-.orb {
-    position: relative;
-    width: 120px;
-    height: 120px;
-    margin-bottom: 38px;
-    animation: cm-float 7s ease-in-out infinite;
-}
-
-.orb-glow {
-    position: absolute;
-    inset: -36px;
-    border-radius: 50%;
-    background: radial-gradient(circle, color-mix(in srgb, var(--accent-solid) 20%, transparent), transparent 70%);
-    filter: blur(10px);
-}
-
-.orb-gradient {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: conic-gradient(from 0deg, var(--accent-solid), var(--c-purple), var(--c-teal), var(--c-coral), var(--accent-solid));
-    filter: blur(6px);
-    animation: cm-spin 6s linear infinite;
-}
-
-.orb-core {
-    position: absolute;
-    inset: 24px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--text) 92%, transparent), color-mix(in srgb, var(--text) 12%, transparent) 55%, transparent 72%);
-    animation: cm-pulse 2.6s ease-in-out infinite;
-}
-
-.orb-ring {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    box-shadow: inset 0 0 26px color-mix(in srgb, var(--bg-deep) 55%, transparent);
-}
-
-/* Badge pill */
-.brand-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    padding: 7px 14px;
-    border: 1px solid var(--o12);
-    border-radius: 999px;
-    background: var(--o03);
-    font-family: var(--font-mono);
-    font-size: 12px;
-    color: var(--text3);
-    margin-bottom: 26px;
-}
-
-.badge-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--accent-solid);
-    box-shadow: 0 0 10px var(--accent-ink);
-    animation: cm-pulse 2.6s ease-in-out infinite;
-}
-
-.brand-copy h2 {
-    font-family: var(--font-display);
-    font-size: 42px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    color: var(--text);
-    line-height: 1.06;
-    margin: 0 0 18px;
-}
-
-.brand-copy h2 em {
-    font-style: normal;
-    color: var(--accent-ink);
-}
-
-.brand-lede {
-    font-size: 17px;
-    line-height: 1.6;
-    color: var(--muted);
-    margin: 0 0 30px;
-}
-
-.feature-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-
-.feature-list li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: 15px;
-    color: var(--text3);
-}
-
-.check {
-    color: var(--accent-ink);
-    font-weight: 700;
-    font-size: 14px;
-}
-
-/* ── Responsive ── */
-@media (max-width: 1024px) {
-    .auth-page { grid-template-columns: 1fr; }
-    .brand-panel { display: none; }
-}
-
-@media (max-width: 600px) {
-    .form-panel { padding: 40px 28px; }
-    .auth-title { font-size: 30px; }
-}
 
 /* Modal Overlay */
 .modal-overlay {
@@ -982,7 +636,7 @@ const handleVerifyAndResetPassword = async () => {
     color: var(--success-color, #10b981);
 }
 
-/* Modal uses the same dark form-field style as the auth form */
+/* Password reset form fields */
 .form-group { margin-bottom: 0; }
 
 .form-group label {

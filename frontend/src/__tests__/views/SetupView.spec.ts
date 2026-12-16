@@ -82,15 +82,25 @@ describe('SetupView', () => {
     return wrapper
   }
 
-  /** Fill the form the way a person would, so the input handlers run. */
-  const fillValid = async (over: Partial<typeof VALID> = {}) => {
+  const fillWorkspace = async (over: Partial<typeof VALID> = {}) => {
     const v = { ...VALID, ...over }
-    await wrapper.find('#orgName').setValue(v.name)
-    await wrapper.find('#domain').setValue(v.domain)
-    await wrapper.find('#adminName').setValue(v.adminName)
-    await wrapper.find('#adminEmail').setValue(v.email)
-    await wrapper.find('#adminPassword').setValue(v.password)
-    await wrapper.find('#confirmPassword').setValue(v.password)
+    await wrapper.get('#orgName').setValue(v.name)
+    await wrapper.get('#domain').setValue(v.domain)
+  }
+
+  const fillDetails = async (over: Partial<typeof VALID> = {}) => {
+    const v = { ...VALID, ...over }
+    await wrapper.get('#adminName').setValue(v.adminName)
+    await wrapper.get('#adminEmail').setValue(v.email)
+  }
+
+  const reachPasswordStep = async (password = VALID.password) => {
+    await fillWorkspace()
+    await submit()
+    await fillDetails()
+    await submit()
+    await wrapper.get('#adminPassword').setValue(password)
+    await wrapper.get('#confirmPassword').setValue(password)
   }
 
   const submit = async () => {
@@ -126,7 +136,26 @@ describe('SetupView', () => {
     expect(wrapper.find('h1').text()).toBe('Create your workspace')
     expect(wrapper.find('#orgName').exists()).toBe(true)
     expect(wrapper.find('#domain').exists()).toBe(true)
-    expect(wrapper.find('#adminEmail').exists()).toBe(true)
+    expect(wrapper.find('#adminEmail').exists()).toBe(false)
+    expect(wrapper.get('.auth-submit').text()).toBe('Next')
+  })
+
+  it('shows one step at a time and keeps answers when going back', async () => {
+    await fillWorkspace()
+    await submit()
+    expect(wrapper.get('[aria-current="step"]').text()).toContain('Your details')
+    expect(wrapper.find('#orgName').exists()).toBe(false)
+    expect(wrapper.get('#adminEmail').isVisible()).toBe(true)
+    await fillDetails()
+    await wrapper.get('.auth-back').trigger('click')
+    expect((wrapper.get('#orgName').element as HTMLInputElement).value).toBe(VALID.name)
+    await submit()
+    expect((wrapper.get('#adminEmail').element as HTMLInputElement).value).toBe(VALID.email)
+    await submit()
+    expect(wrapper.get('[aria-current="step"]').text()).toContain('Password')
+    expect(wrapper.find('#adminEmail').exists()).toBe(false)
+    expect(wrapper.get('#adminPassword').isVisible()).toBe(true)
+    expect(createOrganization).not.toHaveBeenCalled()
   })
 
   it('does not ask an anonymous visitor for the setup status at all', () => {
@@ -158,21 +187,23 @@ describe('SetupView', () => {
 
   describe('validation', () => {
     it('rejects an invalid workspace name', async () => {
-      await fillValid({ name: 'A' })
+      await fillWorkspace({ name: 'A' })
       await submit()
       expect(errorText()).toContain('workspace name')
       expect(createOrganization).not.toHaveBeenCalled()
     })
 
     it('rejects an invalid domain', async () => {
-      await fillValid({ domain: 'not a domain' })
+      await fillWorkspace({ domain: 'not a domain' })
       await submit()
       expect(errorText()).toContain('domain')
       expect(createOrganization).not.toHaveBeenCalled()
     })
 
     it('rejects an invalid email', async () => {
-      await fillValid({ email: 'alex@' })
+      await fillWorkspace()
+      await submit()
+      await fillDetails({ email: 'alex@' })
       await submit()
       expect(errorText()).toContain('email')
       expect(createOrganization).not.toHaveBeenCalled()
@@ -182,23 +213,23 @@ describe('SetupView', () => {
     // the same rules. When they drifted, signup failed with a message that
     // contradicted the checklist the user had just satisfied.
     it('rejects a password that misses a policy requirement', async () => {
-      await fillValid({ password: 'alllowercase' })
+      await reachPasswordStep('alllowercase')
       await submit()
       expect(errorText()).toContain('requirements')
       expect(createOrganization).not.toHaveBeenCalled()
     })
 
     it('rejects mismatched confirmation', async () => {
-      await fillValid()
+      await reachPasswordStep()
       await wrapper.find('#confirmPassword').setValue('Different!Pass1')
       await submit()
-      expect(errorText()).toContain('do not match')
+      expect(errorText()).toContain('both passwords match')
       expect(createOrganization).not.toHaveBeenCalled()
     })
   })
 
   it('submits the collected workspace and owner details', async () => {
-    await fillValid()
+    await reachPasswordStep()
     await submit()
 
     expect(createOrganization).toHaveBeenCalledTimes(1)
@@ -221,7 +252,7 @@ describe('SetupView', () => {
       email_verification_sent: true,
     } as never)
 
-    await fillValid()
+    await reachPasswordStep()
     await submit()
 
     expect(wrapper.find('h1').text()).toBe('Check your inbox')
@@ -235,7 +266,7 @@ describe('SetupView', () => {
       email_verification_sent: false,
     } as never)
 
-    await fillValid()
+    await reachPasswordStep()
     await submit()
 
     expect(wrapper.text()).toContain("couldn't send the verification")
@@ -248,7 +279,7 @@ describe('SetupView', () => {
       response: { data: { detail: 'That email is already registered.' } },
     })
 
-    await fillValid()
+    await reachPasswordStep()
     await submit()
 
     expect(errorText()).toBe('That email is already registered.')
