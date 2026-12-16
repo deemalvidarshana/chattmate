@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import messengerLogo from '@/assets/messenger-logo.svg'
 import whatsappLogo from '@/assets/whatsapp-logo.svg'
 import slackLogo from '@/assets/slack-logo.svg'
@@ -16,6 +16,82 @@ import pipedriveLogo from '@/assets/pipedrive-logo.svg'
 const root = ref<HTMLElement>()
 const menu = ref(false)
 const video = ref<HTMLVideoElement>()
+const reelFrame = ref<HTMLElement>()
+const reelPlay = ref<HTMLButtonElement>()
+const reelSettings = ref<HTMLDetailsElement>()
+const reelPaused = ref(true)
+const reelTime = ref(0)
+const reelDuration = ref(0)
+const reelMuted = ref(false)
+const reelCaptions = ref(false)
+const reelRate = ref(1)
+const reelFullscreen = ref(false)
+const reelRates = [.5, .75, 1, 1.25, 1.5, 2]
+
+function reelClock(seconds: number) {
+  const value = Math.floor(seconds)
+  return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0')
+}
+function syncReel() {
+  const player = video.value
+  if (!player) return
+  reelPaused.value = player.paused
+  reelTime.value = player.currentTime
+  reelDuration.value = Number.isFinite(player.duration) ? player.duration : 0
+  reelMuted.value = player.muted || player.volume === 0
+  reelRate.value = player.playbackRate
+}
+function toggleReelPlayback() {
+  const player = video.value
+  if (!player) return
+  if (player.paused) void player.play().catch(() => { videoError.value = true })
+  else player.pause()
+}
+function seekReel(event: Event) {
+  const player = video.value
+  if (player && reelDuration.value > 0) {
+    player.currentTime = Number((event.target as HTMLInputElement).value)
+    syncReel()
+  }
+}
+function toggleReelAudio() {
+  const player = video.value
+  if (!player) return
+  if (player.volume === 0) player.volume = 1
+  player.muted = !reelMuted.value
+}
+function toggleReelCaptions() {
+  const track = video.value?.textTracks[0]
+  if (!track) return
+  track.mode = track.mode === 'showing' ? 'disabled' : 'showing'
+  reelCaptions.value = track.mode === 'showing'
+}
+function setReelRate(rate: number) {
+  if (video.value) video.value.playbackRate = rate
+  closeReelSettings()
+}
+function closeReelSettings() {
+  if (!reelSettings.value?.open) return
+  reelSettings.value.open = false
+  reelSettings.value.querySelector('summary')?.focus()
+}
+function syncReelFullscreen() {
+  reelFullscreen.value = document.fullscreenElement === reelFrame.value
+}
+async function toggleReelFullscreen() {
+  if (document.fullscreenElement) {
+    await document.exitFullscreen().catch(() => {})
+  } else {
+    try {
+      if (reelFrame.value?.requestFullscreen) {
+        await reelFrame.value.requestFullscreen()
+        return
+      }
+    } catch { /* Fall back to native mobile fullscreen. */ }
+    const player = video.value as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | undefined
+    player?.webkitEnterFullscreen?.()
+  }
+}
 const heroCopy = ref<HTMLElement>()
 const statement = ref<HTMLElement>()
 const knowledgeHeading = ref<HTMLElement>()
@@ -277,6 +353,8 @@ async function playWithSound() {
   player.muted = false
   player.currentTime = 0
   sound.value = true
+  syncReel()
+  void nextTick(() => reelPlay.value?.focus({ preventScroll: true }))
   try { await player.play() } catch { videoError.value = true }
 }
 function escapeMenu(event: KeyboardEvent) {
@@ -285,6 +363,7 @@ function escapeMenu(event: KeyboardEvent) {
   root.value?.querySelector<HTMLButtonElement>('#mini-menu-button')?.focus()
 }
 onMounted(() => {
+  document.addEventListener('fullscreenchange', syncReelFullscreen)
   media = window.matchMedia('(prefers-reduced-motion: reduce)')
   syncMotion()
   media.addEventListener('change', syncMotion)
@@ -329,6 +408,7 @@ onMounted(() => {
   window.addEventListener('resize', queueMetrics)
 })
 onUnmounted(() => {
+  document.removeEventListener('fullscreenchange', syncReelFullscreen)
   media?.removeEventListener('change', syncMotion)
   revealObserver?.disconnect(); letterObserver?.disconnect(); videoObserver?.disconnect(); stripObserver?.disconnect()
   cancelAnimationFrame(scrollFrame); cancelAnimationFrame(stripFrame)
@@ -361,11 +441,38 @@ onUnmounted(() => {
         <p class="intro">Answer from your own knowledge base, let customers reach you by chat or web voice, and hand off to your team when it matters.</p>
         <RouterLink to="/signup" class="pill hero-cta">Get started <span aria-hidden="true">↗</span></RouterLink>
         </div>
-        <div class="showreel">
-          <video ref="video" :muted="!sound" :controls="sound" :loop="!sound" playsinline preload="none" :poster="assets + 'scalemiq-overview-poster-v2.webp'" :src="assets + 'scalemiq-overview-1080-v2.mp4'" aria-label="Scalemiq mini overview video" @error="videoError = true">
+        <div ref="reelFrame" class="showreel">
+          <video ref="video" :muted="!sound" :loop="!sound" playsinline preload="none" :poster="assets + 'scalemiq-overview-poster-v2.webp'" :src="assets + 'scalemiq-overview-1080-v2.mp4'" aria-label="Scalemiq mini overview video" @loadedmetadata="syncReel" @durationchange="syncReel" @timeupdate="syncReel" @play="syncReel" @pause="syncReel" @ended="syncReel" @volumechange="syncReel" @ratechange="syncReel" @error="videoError = true">
             <track kind="captions" srclang="en" label="English" :src="assets + 'scalemiq-overview-en-v2.vtt'" />
           </video>
           <button v-if="!sound" type="button" class="play" aria-label="Play the Scalemiq overview with sound" @click="playWithSound"><span aria-hidden="true">▶</span></button>
+          <div v-if="sound && !videoError" class="reel-controls" role="group" aria-label="Video controls">
+            <button ref="reelPlay" type="button" :aria-label="reelPaused ? 'Play' : 'Pause'" @click="toggleReelPlayback">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path v-if="reelPaused" d="M7 3.5a1 1 0 0 1 1.55-.83l12.3 8.5a1 1 0 0 1 0 1.66l-12.3 8.5A1 1 0 0 1 7 20.5Z"/><path v-else d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
+            </button>
+            <span class="reel-time">{{ reelClock(reelTime) }}</span>
+            <input class="reel-seek" type="range" aria-label="Seek video" :aria-valuetext="reelClock(reelTime) + ' of ' + reelClock(reelDuration)"
+              :value="reelTime" :max="reelDuration || 1" min="0" step="0.1" :disabled="!reelDuration"
+              :style="{ '--reel-progress': (reelDuration ? (reelTime / reelDuration) * 100 : 0) + '%' }" @input="seekReel" />
+            <button type="button" aria-label="English captions" :aria-pressed="reelCaptions" @click="toggleReelCaptions">
+              <svg viewBox="0 0 28 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="1.5" y="3" width="25" height="18" rx="3"/><path d="M12 9a3.3 3.3 0 1 0 0 6m8-6a3.3 3.3 0 1 0 0 6"/></svg>
+            </button>
+            <button type="button" :aria-label="reelMuted ? 'Unmute' : 'Mute'" @click="toggleReelAudio">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path fill="currentColor" stroke="none" d="M3 9h4l5-4v14l-5-4H3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z"/><path v-if="reelMuted" d="m16 9 5 6m0-6-5 6"/><path v-else d="M16 7a8 8 0 0 1 0 10m3-13a12 12 0 0 1 0 16"/></svg>
+            </button>
+            <details ref="reelSettings" class="reel-settings" @keydown.esc.stop.prevent="closeReelSettings">
+              <summary aria-label="Playback settings">
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3m0-14-3 3m-8 8-3 3"/></svg>
+              </summary>
+              <div class="reel-rate" role="group" aria-label="Playback speed">
+                <strong>Playback speed</strong>
+                <button v-for="rate in reelRates" :key="rate" type="button" :aria-pressed="reelRate === rate" @click="setReelRate(rate)">{{ rate }}×</button>
+              </div>
+            </details>
+            <button type="button" :aria-label="reelFullscreen ? 'Exit fullscreen' : 'Fullscreen'" @click="toggleReelFullscreen">
+              <svg viewBox="0 0 28 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="7" width="16" height="10" rx="2"/><path v-if="!reelFullscreen" d="M2 8V5a2 2 0 0 1 2-2h3m14 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-14 0H4a2 2 0 0 1-2-2v-3"/><path v-else d="M2 8h5V3m14 0v5h5m0 8h-5v5m-14 0v-5H2"/></svg>
+            </button>
+          </div>
           <a v-if="videoError" class="video-link" :href="assets + 'scalemiq-overview-1080-v2.mp4'">Open the overview video</a>
         </div>
       </section>
