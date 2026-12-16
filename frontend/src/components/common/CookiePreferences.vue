@@ -76,9 +76,9 @@ defineExpose({ openBanner })
           <p><strong>Optional</strong><br>We do not currently enable optional analytics or advertising cookies on this homepage.</p>
         </div>
       </div>
-      <div class="cookie-actions">
-        <button type="button" class="cookie-choice" @click="choose(true)">Accept all</button>
-        <button type="button" class="cookie-choice" @click="choose(false)">Reject optional</button>
+      <div class="scalemiq-preference-decisions">
+        <button type="button" class="scalemiq-preference-decision" @click="choose(true)">Accept all</button>
+        <button type="button" class="scalemiq-preference-decision" @click="choose(false)">Reject optional</button>
       </div>
       <div class="cookie-links">
         <button v-if="expanded" type="button" class="cookie-link" @click="closePreferences">Back</button>
@@ -107,11 +107,22 @@ defineExpose({ openBanner })
 .cookie-panel a, .cookie-link { color: #365a49; text-decoration: underline; text-underline-offset: 3px; }
 .cookie-categories { margin-top: 12px; padding-top: 7px; border-top: 1px solid #d6ded5; }
 .cookie-categories p + p { margin-top: 10px; }
-.cookie-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.scalemiq-preference-decisions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .cookie-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
-.cookie-actions button, .cookie-link { font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; }
-.cookie-choice { border: 1px solid #26342d; color: #fff; background: #26342d; padding: 8px 5px; border-radius: 7px; }
-.cookie-choice:hover { background: #365a49; }
+.scalemiq-preference-decisions button, .cookie-link { font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; }
+.cookie-panel .scalemiq-preference-decision {
+  appearance: none; display: flex; align-items: center; justify-content: center;
+  box-sizing: border-box; min-width: 0; min-height: 44px;
+  border: 1px solid #26342d; color: #fff; background-color: #26342d;
+  padding: 8px 5px; border-radius: 7px; line-height: 1.25; text-align: center;
+}
+.cookie-panel .scalemiq-preference-decision:hover { background-color: #365a49; }
+@media (forced-colors: active) {
+  .cookie-panel .scalemiq-preference-decision,
+  .cookie-panel .scalemiq-preference-decision:hover {
+    color: ButtonText; background-color: ButtonFace; border-color: ButtonText;
+  }
+}
 .cookie-link { border: 0; background: transparent; padding: 0; }
 .cookie-panel :focus-visible { outline: 2px solid #365a49; outline-offset: 3px; }
 @media (max-width: 420px) {
