@@ -140,6 +140,12 @@ describe('SetupView', () => {
     expect(wrapper.get('.auth-submit').text()).toBe('Next')
   })
 
+  it('keeps legal links but omits the app install prompt on signup', () => {
+    expect(wrapper.get('a[href="/privacy.html"]').exists()).toBe(true)
+    expect(wrapper.get('a[href="/terms.html"]').exists()).toBe(true)
+    expect(wrapper.find('.install-hint-slot, .install-hint').exists()).toBe(false)
+  })
+
   it('shows one step at a time and keeps answers when going back', async () => {
     await fillWorkspace()
     await submit()

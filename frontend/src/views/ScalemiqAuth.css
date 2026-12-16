@@ -123,10 +123,6 @@
 .auth-shell :deep(.legal-links) { color: #e0e6ec; margin-top: 18px; }
 .auth-shell :deep(.legal-links a:hover) { color: #fff; }
 .auth-shell :deep(.legal-links a:focus-visible) { outline-color: #fff; }
-.install-hint-slot { display: none; }
-@media (max-width: 768px) {
-    .install-hint-slot { display: block; margin-top: var(--space-lg); }
-}
 @media (max-width: 480px) {
     .auth-masthead { margin-bottom: 16px; }
     .auth-logo :deep(.scalemiq-logo) { height: 29px; }

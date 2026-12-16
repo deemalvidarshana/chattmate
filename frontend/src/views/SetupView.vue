@@ -23,7 +23,6 @@ import { createOrganization, getSetupStatus } from '@/services/organization'
 import { userService } from '@/services/user'
 import { validatePassword, validateDomain, validateEmail, validateName, validateOrgName, type PasswordStrength } from '@/utils/validators'
 import { extractApiError } from '@/utils/apiError'
-import InstallPrompt from '@/components/pwa/InstallPrompt.vue'
 import LegalLinks from '@/components/common/LegalLinks.vue'
 // @ts-ignore
 import { clientTz } from 'timezone-select-js'
@@ -370,9 +369,6 @@ const handleSubmit = async () => {
                 </template>
             </div>
             <LegalLinks />
-            <div class="install-hint-slot">
-                <InstallPrompt />
-            </div>
         </main>
         <div class="auth-visual" aria-hidden="true"></div>
 
