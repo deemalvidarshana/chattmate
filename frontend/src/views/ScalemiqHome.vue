@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CookiePreferences from '@/components/common/CookiePreferences.vue'
 import ScalemiqLogo from '@/components/common/ScalemiqLogo.vue'
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import messengerLogo from '@/assets/messenger-logo.svg'
@@ -14,6 +15,7 @@ import lineLogo from '@/assets/line-logo.svg'
 import hubspotLogo from '@/assets/hubspot-logo.svg'
 import pipedriveLogo from '@/assets/pipedrive-logo.svg'
 
+const cookiePreferences = ref<InstanceType<typeof CookiePreferences>>()
 const root = ref<HTMLElement>()
 const menu = ref(false)
 const video = ref<HTMLVideoElement>()
@@ -671,8 +673,13 @@ onUnmounted(() => {
           </div>
       </section>
     </main>
-    <footer class="wrap footer"><RouterLink to="/" class="wordmark"><ScalemiqLogo tone="light" /></RouterLink><a href="#mini-product">Product</a><a href="#mini-setup">Resources</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><RouterLink to="/login">Sign in</RouterLink></footer>
+    <footer class="wrap footer"><RouterLink to="/" class="wordmark"><ScalemiqLogo tone="light" /></RouterLink><a href="#mini-product">Product</a><a href="#mini-setup">Resources</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><button class="footer-cookie" type="button" @click="cookiePreferences?.openPreferences()">Cookie preferences</button><RouterLink to="/login">Sign in</RouterLink></footer>
+    <CookiePreferences ref="cookiePreferences" />
   </div>
 </template>
 
 <style scoped src="./ScalemiqHome.css"></style>
+
+<style scoped>
+.footer-cookie{padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+</style>
