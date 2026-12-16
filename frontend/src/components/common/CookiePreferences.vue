@@ -6,10 +6,11 @@ const lifespan = 180 * 24 * 60 * 60 * 1000
 const visible = ref(false)
 const expanded = ref(false)
 const heading = ref<HTMLElement>()
+const detailsButton = ref<HTMLButtonElement>()
 let previousFocus: HTMLElement | null = null
-let hasChoice = false
 
 onMounted(() => {
+  let hasChoice = false
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
     hasChoice = typeof saved?.optional === 'boolean' && Number.isFinite(saved.expires) && saved.expires > Date.now()
@@ -30,33 +31,43 @@ function choose(optional: boolean) {
   } catch {
     // Respect the choice on this visit even if it cannot be saved.
   }
-  hasChoice = true
+  dismissBanner()
+}
+
+async function openBanner() {
+  const active = document.activeElement
+  if (active instanceof HTMLElement && active.closest('.cookie-panel') === null) previousFocus = active
+  visible.value = true
   expanded.value = false
-  visible.value = false
-  returnFocus()
+  await nextTick()
+  heading.value?.focus()
 }
 
 async function openPreferences() {
-  const active = document.activeElement
-  if (active instanceof HTMLElement) previousFocus = active
-  visible.value = true
   expanded.value = true
   await nextTick()
   heading.value?.focus()
 }
 
-function closePreferences() {
+async function closePreferences() {
   expanded.value = false
-  visible.value = !hasChoice
+  await nextTick()
+  detailsButton.value?.focus()
+}
+
+function dismissBanner() {
+  expanded.value = false
+  visible.value = false
   returnFocus()
 }
 
-defineExpose({ openPreferences })
+defineExpose({ openBanner })
 </script>
 
 <template>
   <Teleport to="body">
-    <aside v-if="visible" class="cookie-panel" aria-labelledby="scalemiq-cookies-title" @keydown.esc="expanded && closePreferences()">
+    <aside v-if="visible" class="cookie-panel" aria-labelledby="scalemiq-cookies-title" @keydown.esc="expanded ? closePreferences() : dismissBanner()">
+      <button type="button" class="cookie-close" aria-label="Dismiss cookie banner" @click="dismissBanner"><span aria-hidden="true">&times;</span></button>
       <div>
         <h2 id="scalemiq-cookies-title" ref="heading" tabindex="-1">{{ expanded ? 'Cookie preferences' : 'Your cookie choices' }}</h2>
         <p>Scalemiq uses essential cookies and browser storage to keep things working and remember your choices.</p>
@@ -71,7 +82,7 @@ defineExpose({ openPreferences })
       </div>
       <div class="cookie-links">
         <button v-if="expanded" type="button" class="cookie-link" @click="closePreferences">Back</button>
-        <button v-else type="button" class="cookie-link" @click="openPreferences">Preferences</button>
+        <button v-else type="button" ref="detailsButton" class="cookie-link" @click="openPreferences">Consent details</button>
         <a href="/privacy.html#local-storage">Read about cookies</a>
       </div>
     </aside>
@@ -89,7 +100,9 @@ defineExpose({ openPreferences })
   overflow: auto; max-height: 82dvh; color: #171a18; background: #fff;
   box-shadow: 0 12px 44px #171a1825; font: 15px/1.45 'Instrument Sans', system-ui, sans-serif;
 }
-.cookie-panel h2 { margin: 0; line-height: 1.2; font-size: 19px; font-weight: 650; }
+.cookie-panel h2 { color: #171a18; margin: 0; padding-inline-end: 24px; line-height: 1.2; font-size: 19px; font-weight: 650; }
+.cookie-close { position: absolute; inset-block-start: 5px; inset-inline-end: 6px; width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: #171a18; font-size: 24px; line-height: 1; cursor: pointer; }
+.cookie-close:hover { background: #eff3ee; }
 .cookie-panel p { margin: 6px 0 0; }
 .cookie-panel a, .cookie-link { color: #365a49; text-decoration: underline; text-underline-offset: 3px; }
 .cookie-categories { margin-top: 12px; padding-top: 7px; border-top: 1px solid #d6ded5; }
