@@ -159,6 +159,37 @@ describe('LoginView', () => {
     expect(submitButton.attributes('disabled')).toBeDefined()
   })
 
+  it('reads autofilled fields and keeps sign-in disabled until navigation completes', async () => {
+    ;(authService.login as any).mockResolvedValue({ id: 1 })
+    currentUser.value = userWithPermissions(['manage_agents'])
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    router.beforeEach(() => gate)
+    // Set the DOM values without emitting input, like a password manager.
+    ;(wrapper.get('#email').element as HTMLInputElement).value = 'autofill@example.com'
+    ;(wrapper.get('#password').element as HTMLInputElement).value = 'autofilled-password'
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(authService.login).toHaveBeenCalledWith('autofill@example.com', 'autofilled-password')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    expect(authService.login).toHaveBeenCalledTimes(1)
+
+    release()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/ai-agents')
+  })
+
+  it('reenables sign-in and explains a network timeout', async () => {
+    ;(authService.login as any).mockRejectedValue({ code: 'ECONNABORTED' })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('Sign-in took too long')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+  })
+
   it('handles successful login and redirects based on permissions', async () => {
     // Mock successful login
     ;(authService.login as any).mockResolvedValue({ id: 1, email: 'test@example.com' })

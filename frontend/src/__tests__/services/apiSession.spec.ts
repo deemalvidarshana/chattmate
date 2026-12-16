@@ -154,6 +154,14 @@ describe('api session handling', () => {
     expect(push).toHaveBeenCalledWith('/login')
   })
 
+  it('never refreshes an existing session to retry a rejected login', async () => {
+    const onRejected = await loadInterceptor()
+    const error = unauthorized('/users/login?shop_id=example')
+    await expect(onRejected(error)).rejects.toBe(error)
+    expect(post).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+  })
+
   it('goes straight to login when nobody is signed in', async () => {
     const onRejected = await loadInterceptor()
     isAuthenticated.mockReturnValue(false)

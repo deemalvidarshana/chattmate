@@ -22,7 +22,6 @@ import { authService } from '@/services/auth'
 import { resolveLandingRoute } from '@/router/landing'
 import { useEnterpriseFeatures } from '@/composables/useEnterpriseFeatures'
 import { useForgotPassword } from '@/composables/useForgotPassword'
-import InstallPrompt from '@/components/pwa/InstallPrompt.vue'
 import LegalLinks from '@/components/common/LegalLinks.vue'
 import { apiPath, getApiUrl } from '@/config/api'
 import api from '@/services/api'
@@ -72,14 +71,24 @@ const {
 // not even registered, so the user silently ended up on /ai-agents instead.
 const getInitialRoute = () => resolveLandingRoute()
 
-const handleLogin = async () => {
+const handleLogin = async (event: SubmitEvent) => {
+    if (isLoading.value) return
+
+    // Some desktop password managers fill the controls without firing input events.
+    const data = event.currentTarget instanceof HTMLFormElement ? new FormData(event.currentTarget) : null
+    if (data) {
+        email.value = String(data.get('email') ?? '').trim()
+        password.value = String(data.get('password') ?? '')
+    }
+
     try {
         isLoading.value = true
         error.value = ''
+        needsVerification.value = false
 
         await authService.login(email.value, password.value)
 
-        trackLogin('email')
+        void trackLogin('email').catch(() => {})
 
         // Check if this is Shopify flow (new managed installation)
         const urlParams = new URLSearchParams(window.location.search)
@@ -153,7 +162,7 @@ const handleLogin = async () => {
                 query.return_to = returnTo
             }
 
-            router.push({
+            await router.push({
                 path: '/shopify/auth-complete',
                 query
             })
@@ -189,7 +198,7 @@ const handleLogin = async () => {
         if (redirectPath) {
             // If it's an internal route (starts with /), use router.push
             if (redirectPath.startsWith('/')) {
-                router.push(redirectPath)
+                await router.push(redirectPath)
                 return
             }
             // Otherwise treat as API redirect (legacy behavior)
@@ -199,16 +208,19 @@ const handleLogin = async () => {
 
         // Determine initial route based on permissions
         const initialRoute = getInitialRoute()
-        router.push(initialRoute)
+        await router.push(initialRoute)
 
     } catch (err) {
         const axiosError = err as AxiosError<ErrorResponse>
-        error.value = axiosError.response?.data?.detail || 'Login failed'
+        error.value = axiosError.code === 'ECONNABORTED' || axiosError.code === 'ETIMEDOUT'
+            ? 'Sign-in took too long. Please try again.'
+            : axiosError.response?.data?.detail || 'Sign-in failed. Please try again.'
         // 403 here means the password was correct but the address is unverified
         // — the one failure the user can fix from this screen, so offer the
         // resend inline instead of leaving them re-reading a dead error.
         needsVerification.value = axiosError.response?.status === 403
-        console.error('Login error:', err)
+        // Axios errors can include submitted form data; log only diagnostic codes.
+        console.warn('Sign-in failed:', axiosError.response?.status ?? axiosError.code ?? 'unknown')
     } finally {
         isLoading.value = false
     }
@@ -299,12 +311,12 @@ const handleVerifyAndResetPassword = async () => {
                 <form @submit.prevent="handleLogin" class="auth-form">
                     <div class="field">
                         <label for="email">Email</label>
-                        <input id="email" v-model="email" type="email" required placeholder="you@company.com" autocomplete="email" />
+                        <input id="email" name="email" v-model="email" type="email" required placeholder="you@company.com" autocomplete="email" />
                     </div>
 
                     <div class="field">
                         <label for="password">Password</label>
-                        <input id="password" v-model="password" type="password" required placeholder="••••••••" autocomplete="current-password" />
+                        <input id="password" name="password" v-model="password" type="password" required placeholder="••••••••" autocomplete="current-password" />
                     </div>
 
                     <div v-if="error" class="auth-error" role="alert">
@@ -336,9 +348,6 @@ const handleVerifyAndResetPassword = async () => {
                 </form>
             </div>
             <LegalLinks />
-            <div class="install-hint-slot">
-                <InstallPrompt />
-            </div>
         </main>
         <div class="auth-visual" aria-hidden="true"></div>
 

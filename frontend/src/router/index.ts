@@ -439,6 +439,9 @@ if (hasEnterpriseModule) {
   loadGuard()
 }
 
+// Once setup completes, avoid holding every navigation behind the same API call.
+let setupConfirmed = false
+
 // Navigation guard
 router.beforeEach(async (to, from, next) => {
   if (to.name === 'scalemiq-home') {
@@ -455,8 +458,9 @@ router.beforeEach(async (to, from, next) => {
 
   // Check for standard app conditions
   const isAuthenticated = userService.isAuthenticated()
-  // Always check setup status to decide between Setup vs Login/Signup
-  const isSetupComplete = await getSetupStatus()
+  // Do not cache incomplete setup or a failed probe: either can change.
+  const isSetupComplete = setupConfirmed || await getSetupStatus()
+  if (isSetupComplete) setupConfirmed = true
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
 
   // Standard app navigation logic

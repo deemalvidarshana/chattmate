@@ -144,6 +144,12 @@ api.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config
 
+    // A rejected sign-in is not an expired authenticated request. In particular,
+    // don't refresh or replay a credential submission when a stale user is cached.
+    if (originalRequest?.url?.split('?')[0] === '/users/login') {
+      return Promise.reject(error)
+    }
+
     // If error is 401 and we haven't tried to refresh token yet
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
       // If there's no authenticated user, do not attempt refresh. Go to login directly.

@@ -47,6 +47,7 @@ export const authService = {
       }
 
       const response = await api.post<LoginResponse>(url, formData, {
+        timeout: 15000,
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
@@ -55,8 +56,8 @@ export const authService = {
       userService.setCurrentUser(response.data.user)
       return response.data.user
     } catch (err) {
-      const axiosError = err as AxiosError<ErrorResponse>
-      throw new Error(axiosError.response?.data?.detail || 'Login failed')
+      // Keep the status and timeout information for the sign-in view.
+      throw err
     }
   },
 
