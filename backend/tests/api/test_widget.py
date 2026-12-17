@@ -137,6 +137,9 @@ def test_get_widget_ui(client: TestClient, test_widget: Widget):
     response = client.get(f"/api/v1/widgets/{test_widget.id}/data")
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
+    assert response.headers.get("cache-control") == "no-store"
+    assert "/assets/widget.js?v=widget-revalidate-1-" in response.text
+    assert "/assets/widget.css?v=widget-revalidate-1-" in response.text
     assert str(test_widget.id) in response.text
     assert test_widget.agent.display_name or test_widget.agent.name in response.text
 

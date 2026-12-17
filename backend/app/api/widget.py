@@ -218,7 +218,10 @@ async def get_widget_html(widget_id: str, agent_name: str, agent_customization: 
     import html
     widget_url = settings.VITE_WIDGET_URL
     version = _asset_version()
-    asset_query = f"?v={version}" if version else ""
+    # In prod, nginx serves independently built bundles; the backend stat
+    # above can describe an older checked-in file. Move clients off its old
+    # 30-day cache key once. The stable nginx bundle routes now revalidate.
+    asset_query = f"?v=widget-revalidate-1-{version or 'bundle'}"
 
     # Convert AgentCustomization to dict if it's a model instance
     customization_dict = {}
