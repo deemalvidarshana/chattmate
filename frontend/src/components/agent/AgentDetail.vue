@@ -186,7 +186,7 @@ const instructionsText = computed({
 
 const iframeUrl = computed(() => {
     if (!widget.value?.id) return ''
-    return apiPath(`/widgets/${encodeURIComponent(widget.value.id)}/data?preview=true`)
+    return apiPath(`/widgets/${encodeURIComponent(widget.value.id)}/data?widget_id=${encodeURIComponent(widget.value.id)}&dashboard_preview=1`)
 })
 
 // Computed property to check if chat style is ASK_ANYTHING for preview adjustments

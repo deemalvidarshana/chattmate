@@ -77,7 +77,7 @@ app.mount('#app')
 
 // The configuration dashboard only removes its loading layer once the widget
 // has mounted. An iframe load event alone also fires for failed requests.
-if (isPreviewMode && window.parent !== window && document.referrer) {
+if (url.searchParams.get('dashboard_preview') === '1' && window.parent !== window && document.referrer) {
   const parentOrigin = new URL(document.referrer).origin
   void nextTick(() => {
     window.parent.postMessage({ type: 'SCALEMIQ_PREVIEW_READY' }, parentOrigin)
