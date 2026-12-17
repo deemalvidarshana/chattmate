@@ -17,12 +17,13 @@ limitations under the License.
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import type { AgentWithCustomization, AgentCustomization } from '@/types/agent'
-import { getApiUrl, getWidgetUrl, resolveUploadUrl } from '@/config/api'
+import { apiPath, getWidgetUrl, resolveUploadUrl } from '@/config/api'
 import { ORB_PALETTE_COUNT, getOrbStyleAt, resolveOrbStyle, orbSvgDataUri, terminalMarkSvgDataUri } from '@/utils/orb'
 
 import KnowledgeExplorer from '@/components/knowledge/KnowledgeExplorer.vue'
 import AgentCustomizationView from './AgentCustomizationView.vue'
 import AgentChatPreviewPanel from './AgentChatPreviewPanel.vue'
+import AgentWidgetPreview from './AgentWidgetPreview.vue'
 import AgentIntegrationsTab from './AgentIntegrationsTab.vue'
 import AgentWidgetTab from './AgentWidgetTab.vue'
 
@@ -171,10 +172,6 @@ const previewCustomization = ref<AgentCustomization>({
 // Resolve at runtime (window.APP_CONFIG) so the iframe embed + token endpoint
 // point at THIS install's backend on self-hosted deployments, not the values
 // baked at build time.
-const baseUrl = computed(() => {
-    return getApiUrl()
-})
-
 const widgetUrl = computed(() => {
     return getWidgetUrl()
 })
@@ -189,7 +186,7 @@ const instructionsText = computed({
 
 const iframeUrl = computed(() => {
     if (!widget.value?.id) return ''
-    return `${baseUrl.value}/widgets/${widget.value.id}/data?widget_id=${widget.value.id}`
+    return apiPath(`/widgets/${encodeURIComponent(widget.value.id)}/data?preview=true`)
 })
 
 // Computed property to check if chat style is ASK_ANYTHING for preview adjustments
@@ -1103,15 +1100,7 @@ onMounted(async () => {
                                             To test this agent, use the external widget with a valid API key from a Widget App, or temporarily disable "Require Token Authentication" in the Settings tab.
                                         </p>
                                     </div>
-                                    <!-- Normal preview iframe -->
-                                    <iframe
-                                        v-else-if="widget?.id"
-                                        :src="iframeUrl"
-                                        class="widget-preview"
-                                        frameborder="0"
-                                        title="Widget Preview"
-                                        allow="clipboard-write"
-                                    ></iframe>
+                                    <AgentWidgetPreview v-else-if="iframeUrl" :src="iframeUrl" />
                                     <div v-else class="loading-preview">
                                         Loading widget preview...
                                     </div>
@@ -2285,16 +2274,6 @@ input:checked + .slider:before {
     display: flex;
     align-items: center;
     justify-content: center;
-}
-
-.widget-preview {
-    width: 100%;
-    max-width: 384px;
-    height: 560px;
-    border: none;
-    background: none;
-    border-radius: var(--radius-lg);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
 }
 
 .preview-container {

@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { createApp } from 'vue'
+import { createApp, nextTick } from 'vue'
 import WidgetBuilder from './WidgetBuilder.vue'
 import './widget.css'
 
@@ -74,3 +74,12 @@ const app = createApp(WidgetBuilder, {
   initialAuthError: null // Let backend determine if auth is required
 })
 app.mount('#app')
+
+// The configuration dashboard only removes its loading layer once the widget
+// has mounted. An iframe load event alone also fires for failed requests.
+if (isPreviewMode && window.parent !== window && document.referrer) {
+  const parentOrigin = new URL(document.referrer).origin
+  void nextTick(() => {
+    window.parent.postMessage({ type: 'SCALEMIQ_PREVIEW_READY' }, parentOrigin)
+  })
+}
