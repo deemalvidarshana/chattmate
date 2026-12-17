@@ -23,7 +23,7 @@ from app.models.user import User
 from app.models.agent import Agent
 from app.models.customer import Customer
 from app.models.rating import Rating
-from app.models.session_to_agent import SessionToAgent, SessionStatus
+from app.models.session_to_agent import EndChatReasonType, SessionToAgent, SessionStatus
 from app.models.chat_history import ChatHistory
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, and_, or_, desc, distinct, case
@@ -78,6 +78,52 @@ def get_interval(time_range: str) -> str:
         return 'day'
     else:  # 90d
         return 'week'
+
+@router.get("/agent-summary")
+async def get_agent_summary(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permissions("view_analytics")),
+):
+    """Aggregate one 30-day conversation cohort for the AI Agents cards."""
+    _require_analytics(db, current_user)
+    start_date, end_date = get_time_range_dates("30d")
+    # A requested transfer may be waiting for a human; transferred sessions can
+    # later be closed. The current assignee, transfer state, and recorded reason
+    # are the available evidence, not the last update timestamp.
+    handed_off = or_(
+        SessionToAgent.user_id.is_not(None),
+        SessionToAgent.status == SessionStatus.TRANSFERRED,
+        and_(SessionToAgent.transfer_reason.is_not(None), SessionToAgent.transfer_reason != ""),
+    )
+    closed = SessionToAgent.status == SessionStatus.CLOSED
+    verified_resolution = and_(
+        closed, ~handed_off, SessionToAgent.end_chat_reason == EndChatReasonType.TASK_COMPLETED,
+    )
+    # Legacy inactivity closures reuse ISSUE_RESOLVED. The encrypted description
+    # is not suitable for an aggregate SQL filter. Don't guess how many resolved.
+    ambiguous_closure = and_(
+        closed, ~handed_off,
+        or_(SessionToAgent.end_chat_reason.is_(None),
+            SessionToAgent.end_chat_reason == EndChatReasonType.ISSUE_RESOLVED),
+    )
+    total, closed_count, resolved, unknown, handoffs = db.query(
+        func.count(SessionToAgent.session_id),
+        func.count(case((closed, 1))),
+        func.count(case((verified_resolution, 1))),
+        func.count(case((ambiguous_closure, 1))),
+        func.count(case((handed_off, 1))),
+    ).filter(
+        SessionToAgent.organization_id == current_user.organization_id,
+        SessionToAgent.assigned_at >= start_date,
+        SessionToAgent.assigned_at < end_date,
+    ).one()
+    return {
+        "conversations": total,
+        "closed_conversations": closed_count,
+        "resolution_rate": round(resolved * 100 / closed_count, 1) if closed_count and not unknown else None,
+        "human_handoffs": handoffs,
+    }
+
 
 @router.get("/agent-performance")
 async def get_agent_performance(

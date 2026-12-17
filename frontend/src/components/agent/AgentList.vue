@@ -22,7 +22,7 @@ import { resolveUploadUrl } from '@/config/api'
 import { resolveOrbStyle } from '@/utils/orb'
 import { useAgentStorage, useSubscriptionStorage } from '@/utils/storage'
 import { onMounted, onUnmounted, ref, computed } from 'vue';
-import { agentService } from '@/services/agent'
+import { agentService, type AgentSummary } from '@/services/agent'
 import { permissionChecks } from '@/utils/permissions'
 import AgentDetail from './AgentDetail.vue'
 import CreateAgentModal from './CreateAgentModal.vue'
@@ -44,6 +44,36 @@ const showUpgradeModal = ref(false)
 const widgetLoadingMap = ref<Record<string, boolean>>({})
 const widgetMap = ref<Record<string, Widget | null>>({})
 const searchQuery = ref('')
+const agentsState = ref<'loading' | 'ready' | 'error'>('loading')
+const metricsState = ref<'loading' | 'ready' | 'error' | 'restricted'>('loading')
+const summary = ref<AgentSummary | null>(null)
+let summaryRequest: AbortController | undefined
+
+const loadAgentSummary = async () => {
+    summaryRequest?.abort()
+    const request = new AbortController()
+    summaryRequest = request
+    metricsState.value = 'loading'
+    summary.value = null
+    try {
+        const data = await agentService.getAgentSummary(request.signal)
+        if (!request.signal.aborted) {
+            summary.value = data
+            metricsState.value = 'ready'
+        }
+    } catch (error: unknown) {
+        if (request.signal.aborted) return
+        const status = (error as { response?: { status?: number } })?.response?.status
+        metricsState.value = status === 403 ? 'restricted' : 'error'
+    }
+}
+const numberFormat = new Intl.NumberFormat()
+const formatCount = (value: number | undefined) => value === undefined ? '—' : numberFormat.format(value)
+const metricsMessage = computed(() =>
+    metricsState.value === 'loading' ? 'Loading…' :
+    metricsState.value === 'restricted' ? 'Analytics access required' :
+    metricsState.value === 'error' ? 'Could not load data' : ''
+)
 
 // Per-card kebab menu
 const openMenuId = ref<string | null>(null)
@@ -187,19 +217,29 @@ const copyWidgetCodeToClipboard = async (widget: Widget, requireTokenAuth?: bool
 const openWidgetHelp = () => window.open('https://docs.chattermate.chat/features/widget', '_blank')
 
 onMounted(async () => {
-    await refreshAgents()
     window.addEventListener('click', closeMenu)
+    void loadAgentSummary()
+    agents.value = agentStorage.getAgents()
+    try {
+        agents.value = await agentService.getOrganizationAgents()
+        agentsState.value = 'ready'
+    } catch (error) {
+        agentsState.value = 'error'
+        console.error('Failed to load the current agent list:', error)
+    }
+    void loadWidgetsForAgents()
 
     // Restore the detail view after a browser refresh (?agent=<id>)
     const agentId = new URLSearchParams(window.location.search).get('agent')
     if (agentId) {
         const found = agents.value.find(a => a.id === agentId)
         if (found) selectedAgent.value = found
-        else setAgentParam(null) // stale id → clean the URL
+        else if (agentsState.value === 'ready') setAgentParam(null) // stale id → clean the URL
     }
 })
 
 onUnmounted(() => {
+    summaryRequest?.abort()
     window.removeEventListener('click', closeMenu)
 })
 
@@ -324,28 +364,36 @@ const getOrbStyle = (agent: Agent): Record<string, string> => {
             </div>
 
             <!-- KPI Strip -->
-            <div class="kpi-strip">
+            <div class="kpi-strip" aria-live="polite"
+                 :aria-busy="agentsState === 'loading' || metricsState === 'loading'">
                 <div class="kpi-card">
                     <div class="kpi-label">ACTIVE AGENTS</div>
-                    <div class="kpi-value">{{ agents.length }}</div>
-                    <div class="kpi-sub kpi-lime">{{ onlineCount }} online</div>
+                    <div class="kpi-value">{{ formatCount(agentsState === 'ready' ? onlineCount : undefined) }}</div>
+                    <div class="kpi-sub kpi-lime">
+                        {{ agentsState === 'ready' ? `of ${formatCount(agents.length)} configured` :
+                            agentsState === 'loading' ? 'Loading…' : 'Could not load agents' }}
+                    </div>
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-label">CONVERSATIONS · 30D</div>
-                    <div class="kpi-value">—</div>
-                    <div class="kpi-sub kpi-lime">▲ analytics coming soon</div>
+                    <div class="kpi-value">{{ formatCount(summary?.conversations) }}</div>
+                    <div class="kpi-sub kpi-lime">{{ metricsMessage || 'started in the last 30 days' }}</div>
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-label">RESOLUTION RATE</div>
-                    <div class="kpi-value">—</div>
-                    <div class="kpi-sub kpi-teal">self-served by AI</div>
+                    <div class="kpi-value">{{ summary?.resolution_rate != null ? `${numberFormat.format(summary.resolution_rate)}%` : '—' }}</div>
+                    <div class="kpi-sub kpi-teal">{{ metricsMessage || (summary?.resolution_rate != null ? 'AI-resolved / closed · 30d' :
+                        summary?.closed_conversations ? 'Not enough verified resolutions' : 'No closed conversations') }}</div>
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-label">HUMAN HANDOFFS</div>
-                    <div class="kpi-value">—</div>
-                    <div class="kpi-sub kpi-coral">conversations</div>
+                    <div class="kpi-value">{{ formatCount(summary?.human_handoffs) }}</div>
+                    <div class="kpi-sub kpi-coral">{{ metricsMessage || 'sent to human support' }}</div>
                 </div>
             </div>
+            <button v-if="metricsState === 'error'" type="button" @click="loadAgentSummary">
+                Retry analytics
+            </button>
 
             <!-- Agent Grid -->
             <div v-if="filteredAgents.length > 0" class="agents-grid">

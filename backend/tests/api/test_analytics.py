@@ -25,7 +25,7 @@ import json
 from app.database import Base, get_db
 from fastapi import FastAPI, Request, Response, status
 from app.models.user import User
-from app.models.session_to_agent import SessionToAgent, SessionStatus
+from app.models.session_to_agent import EndChatReasonType, SessionToAgent, SessionStatus
 from app.models.rating import Rating
 from app.models.permission import Permission, role_permissions
 from app.models.role import Role
@@ -485,4 +485,55 @@ def test_analytics_unauthorized(client: TestClient, test_user, db):
     assert "Not enough permissions" in response.json()["detail"]
     
     # Reset the flag
-    MOCK_UNAUTHORIZED = False 
+    MOCK_UNAUTHORIZED = False
+
+@pytest.mark.asyncio
+async def test_agent_summary_same_window_and_tenant(
+    db, test_user, test_organization, test_agent, test_customer, monkeypatch
+):
+    """Run the actual aggregate on sessions for two tenants and date boundaries."""
+    from types import SimpleNamespace
+    from datetime import timezone
+    from app.models.organization import Organization
+
+    stop = datetime(2026, 12, 17, 10, tzinfo=timezone.utc)
+    start = stop - timedelta(days=30)
+    monkeypatch.setattr(analytics_router, "_require_analytics", lambda db, user: None)
+    monkeypatch.setattr(analytics_router, "get_time_range_dates", lambda period: (start, stop))
+
+    other = Organization(id=uuid4(), name="Other analytics tenant", domain="other-analytics.example")
+    db.add(other)
+    db.flush()
+
+    def add(status, at=start, tenant=None, user=None, reason=None, end_reason=None):
+        db.add(SessionToAgent(
+            session_id=uuid4(), status=status, assigned_at=at,
+            organization_id=tenant or test_organization.id, agent_id=test_agent.id,
+            customer_id=test_customer.id, user_id=user, transfer_reason=reason, end_chat_reason=end_reason,
+        ))
+
+    add(SessionStatus.CLOSED, end_reason=EndChatReasonType.TASK_COMPLETED)
+    add(SessionStatus.TRANSFERRED)
+    add(SessionStatus.OPEN, user=test_user.id)
+    add(SessionStatus.CLOSED, reason="CUSTOMER_REQUEST")
+    add(SessionStatus.OPEN)
+    add(SessionStatus.CLOSED, at=start - timedelta(seconds=1))
+    add(SessionStatus.CLOSED, at=stop)
+    add(SessionStatus.CLOSED, tenant=other.id)
+    db.commit()
+
+    current = SimpleNamespace(organization_id=test_organization.id)
+    assert await analytics_router.get_agent_summary(db=db, current_user=current) == {
+        "conversations": 5, "closed_conversations": 2, "resolution_rate": 50.0, "human_handoffs": 3,
+    }
+    empty = SimpleNamespace(organization_id=uuid4())
+    assert await analytics_router.get_agent_summary(db=db, current_user=empty) == {
+        "conversations": 0, "closed_conversations": 0, "resolution_rate": None, "human_handoffs": 0,
+    }
+
+
+    # The same reason is also used by inactivity cleanup. Don't count it as
+    # a verified resolution even when its legacy record is marked closed.
+    add(SessionStatus.CLOSED, end_reason=EndChatReasonType.ISSUE_RESOLVED)
+    db.commit()
+    assert (await analytics_router.get_agent_summary(db=db, current_user=current))["resolution_rate"] is None

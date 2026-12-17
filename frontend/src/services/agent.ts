@@ -18,7 +18,19 @@ import api from './api'
 import type { AgentCustomization, Agent, AgentUpdate } from '@/types/agent'
 import { agentStorage } from '@/utils/storage'
 
+export interface AgentSummary {
+  conversations: number
+  closed_conversations: number
+  resolution_rate: number | null
+  human_handoffs: number
+}
+
 export const agentService = {
+  async getAgentSummary(signal?: AbortSignal): Promise<AgentSummary> {
+    const response = await api.get<AgentSummary>('/analytics/agent-summary', { signal })
+    return response.data
+  },
+
   /**
    * Names of the org's AI agents, for the inbox filter.
    *
