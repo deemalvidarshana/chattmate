@@ -61,12 +61,7 @@ export function useAgentAdvanced(agent: Ref<Agent>) {
       error.value = null
       
       const updatedData: AgentUpdate = {
-        enable_rate_limiting: !localSettings.value.enableRateLimiting,
-        // When enabling, set default values
-        ...((!localSettings.value.enableRateLimiting) && {
-          overall_limit_per_ip: 100,
-          requests_per_sec: 1
-        })
+        enable_rate_limiting: !localSettings.value.enableRateLimiting
       }
       
       const updatedAgent = await agentService.updateAgent(agent.value.id, updatedData)
@@ -113,9 +108,16 @@ export function useAgentAdvanced(agent: Ref<Agent>) {
       isLoading.value = true
       error.value = null
       
+      const overall = Number(localSettings.value.overallLimitPerIp)
+      const perSecond = Number(localSettings.value.requestsPerSec)
+      if (!Number.isInteger(overall) || overall < 10 || overall > 1000 ||
+          !Number.isInteger(perSecond) || perSecond < 1 || perSecond > 10) {
+        error.value = 'Enter 10–1,000 requests per IP and 1–10 requests per second.'
+        throw new Error(error.value)
+      }
       const updatedData: AgentUpdate = {
-        overall_limit_per_ip: parseInt(localSettings.value.overallLimitPerIp),
-        requests_per_sec: parseInt(localSettings.value.requestsPerSec)
+        overall_limit_per_ip: overall,
+        requests_per_sec: perSecond
       }
       
       const updatedAgent = await agentService.updateAgent(agent.value.id, updatedData)
@@ -131,7 +133,7 @@ export function useAgentAdvanced(agent: Ref<Agent>) {
       
       return updatedAgent
     } catch (err) {
-      error.value = 'Failed to update rate limit settings'
+      error.value ??= 'Failed to update rate limit settings'
       console.error('Update rate limit settings error:', err)
       throw err
     } finally {

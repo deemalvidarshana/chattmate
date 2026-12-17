@@ -15,7 +15,7 @@ limitations under the License.
 -->
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { Agent } from '@/types/agent'
 import { agentService } from '@/services/agent'
 import { toast } from 'vue-sonner'
@@ -29,7 +29,7 @@ const emit = defineEmits<{
 }>()
 
 // Create a ref for the agent
-const agentRef = ref(props.agent)
+const agentRef = ref({ ...props.agent })
 
 // Import the composable
 import { useAgentAdvanced } from '@/composables/useAgentAdvanced'
@@ -44,6 +44,8 @@ const {
   updateLocalValue,
   saveRateLimitSettings
 } = useAgentAdvanced(agentRef)
+const writingSetting = ref(false)
+const busy = computed(() => isLoading.value || writingSetting.value)
 
 // Handle successful updates
 const handleUpdate = (updatedAgent: Agent) => {
@@ -52,6 +54,7 @@ const handleUpdate = (updatedAgent: Agent) => {
 
 // Handle toggle rate limiting
 const handleToggleRateLimiting = async () => {
+  if (busy.value) return
   try {
     const updatedAgent = await toggleRateLimiting()
     handleUpdate(updatedAgent)
@@ -70,6 +73,7 @@ const handleValueChange = (type: 'overallLimitPerIp' | 'requestsPerSec', event: 
 
 // Handle save settings
 const handleSaveSettings = async () => {
+  if (busy.value) return
   try {
     const updatedAgent = await saveRateLimitSettings()
     handleUpdate(updatedAgent)
@@ -85,10 +89,14 @@ const handleCancel = () => {
     overallLimitPerIp: String(agentRef.value.overall_limit_per_ip || 100),
     requestsPerSec: String(agentRef.value.requests_per_sec || 1)
   }
+  hasUnsavedChanges.value = false
+  error.value = null
 }
 
 // Handle attachments setting toggle
 const updateAttachmentsSetting = async (enabled: boolean) => {
+  if (busy.value) return
+  writingSetting.value = true
   try {
     // Call API to save the setting
     const updatedAgent = await agentService.updateAgent(agentRef.value.id, {
@@ -110,6 +118,8 @@ const updateAttachmentsSetting = async (enabled: boolean) => {
     toast.error('Failed to update attachment setting', {
       duration: 2000
     })
+  } finally {
+    writingSetting.value = false
   }
 }
 
@@ -131,6 +141,8 @@ const isCategorySelected = (category: string): boolean => {
 
 // Toggle a file type category
 const toggleFileTypeCategory = async (category: string) => {
+  if (busy.value) return
+  writingSetting.value = true
   try {
     let currentTypes = agentRef.value.allowed_attachment_types || []
     
@@ -166,11 +178,15 @@ const toggleFileTypeCategory = async (category: string) => {
   } catch (err) {
     console.error('Failed to update allowed file types:', err)
     toast.error('Failed to update allowed file types', { duration: 2000 })
+  } finally {
+    writingSetting.value = false
   }
 }
 
 // Handle token authentication setting toggle
 const updateTokenAuthSetting = async (enabled: boolean) => {
+  if (busy.value) return
+  writingSetting.value = true
   try {
     // Call API to save the setting
     const updatedAgent = await agentService.updateAgent(agentRef.value.id, {
@@ -192,6 +208,8 @@ const updateTokenAuthSetting = async (enabled: boolean) => {
     toast.error('Failed to update token authentication setting', {
       duration: 2000
     })
+  } finally {
+    writingSetting.value = false
   }
 }
 </script>
@@ -229,8 +247,9 @@ const updateTokenAuthSetting = async (enabled: boolean) => {
             <input
               type="checkbox"
               :checked="localSettings.enableRateLimiting"
-              @change="handleToggleRateLimiting"
-              :disabled="isLoading"
+              aria-label="Rate limiting"
+              @click.prevent="handleToggleRateLimiting"
+              :disabled="busy"
             >
             <span class="slider" :class="{ 'enabled': localSettings.enableRateLimiting }"></span>
           </label>
@@ -248,11 +267,11 @@ const updateTokenAuthSetting = async (enabled: boolean) => {
                 max="1000"
                 step="10"
                 class="num-input"
-                :disabled="isLoading"
+                :disabled="busy"
               >
             </div>
             <div class="num-field">
-              <label class="num-label">Per (seconds)</label>
+              <label class="num-label">Requests per second</label>
               <input
                 type="number"
                 v-model="localSettings.requestsPerSec"
@@ -261,7 +280,7 @@ const updateTokenAuthSetting = async (enabled: boolean) => {
                 max="10"
                 step="1"
                 class="num-input"
-                :disabled="isLoading"
+                :disabled="busy"
               >
             </div>
           </div>
@@ -285,9 +304,10 @@ const updateTokenAuthSetting = async (enabled: boolean) => {
           <label class="switch">
             <input
               type="checkbox"
-              v-model="agentRef.require_token_auth"
-              @change="(e) => updateTokenAuthSetting((e.target as HTMLInputElement).checked)"
-              :disabled="isLoading"
+              :checked="agentRef.require_token_auth"
+              aria-label="Widget authentication"
+              @click.prevent="updateTokenAuthSetting(!agentRef.require_token_auth)"
+              :disabled="busy"
             >
             <span class="slider" :class="{ 'enabled': agentRef.require_token_auth }"></span>
           </label>
@@ -330,8 +350,9 @@ const updateTokenAuthSetting = async (enabled: boolean) => {
             <input
               type="checkbox"
               :checked="agentRef.allow_attachments"
-              @change="(e) => updateAttachmentsSetting((e.target as HTMLInputElement).checked)"
-              :disabled="isLoading"
+              aria-label="File attachments"
+              @click.prevent="updateAttachmentsSetting(!agentRef.allow_attachments)"
+              :disabled="busy"
             >
             <span class="slider" :class="{ 'enabled': agentRef.allow_attachments }"></span>
           </label>
@@ -344,6 +365,7 @@ const updateTokenAuthSetting = async (enabled: boolean) => {
               :key="category.value"
               class="file-type-chip"
               :class="{ 'selected': isCategorySelected(category.value) }"
+              :disabled="busy"
               @click="toggleFileTypeCategory(category.value)"
             >
               <svg v-if="isCategorySelected(category.value)" width="14" height="14" viewBox="0 0 24 24" fill="none">
