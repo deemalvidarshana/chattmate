@@ -18,19 +18,21 @@ import { ref, computed, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
 import { leadCaptureService } from '@/services/leadCapture'
 import crmService, { type CrmConnection } from '@/services/crm'
-import type { LeadCaptureConfig, LeadField } from '@/types/leadCapture'
+import type { CrmSyncTarget, LeadAssignmentMode, LeadCaptureConfig, LeadField } from '@/types/leadCapture'
 
 const props = defineProps<{ agentId: string }>()
 
 const loading = ref(true)
 const saving = ref(false)
+const loadFailed = ref(false)
 
 const enabled = ref(false)
 const requireConsent = ref(true)
 const guidance = ref('')
 const fields = ref<LeadField[]>([])
-const assignmentMode = ref('none')
-const crmSyncTarget = ref('none')
+const assignmentMode = ref<LeadAssignmentMode>('none')
+const assignmentTarget = ref<string | null>(null)
+const crmSyncTarget = ref<CrmSyncTarget>('none')
 const slackNotifyEnabled = ref(false)
 
 // Org-level CRM connections, to warn when the chosen target isn't connected.
@@ -56,6 +58,7 @@ function isStandardEnabled(key: string) {
   return fields.value.some(f => f.standard && f.key === key && f.enabled)
 }
 function toggleStandard(key: string) {
+  if (key === 'email') return
   const existing = fields.value.find(f => f.standard && f.key === key)
   if (existing) existing.enabled = !existing.enabled
   else fields.value.push({ key, standard: true, enabled: true, required: key === 'email' })
@@ -104,6 +107,10 @@ function seedDefaultsIfEmpty() {
       { key: 'company', standard: true, enabled: false, required: false },
       { key: 'phone', standard: true, enabled: false, required: false },
     ]
+  } else {
+    const email = fields.value.find(field => field.key === 'email')
+    if (email) Object.assign(email, { standard: true, enabled: true, required: true })
+    else fields.value.unshift({ key: 'email', standard: true, enabled: true, required: true })
   }
 }
 
@@ -114,25 +121,30 @@ const enabledFieldLabels = computed(() =>
     return f.label || f.key
   })
 )
-const firstAskLabel = computed(() => (enabledFieldLabels.value[0] || 'email').toLowerCase())
+// An email is necessary to record a lead, and the sample reply is an email.
+const firstAskLabel = 'email'
 
 async function load() {
   loading.value = true
+  loadFailed.value = false
   try {
     const cfg = await leadCaptureService.getConfig(props.agentId)
     enabled.value = !!cfg.enabled
     requireConsent.value = cfg.require_consent !== false
     guidance.value = cfg.guidance || ''
-    fields.value = cfg.fields || []
+    fields.value = (cfg.fields || []).map(field => ({ ...field }))
     assignmentMode.value = cfg.assignment_mode || 'none'
+    assignmentTarget.value = cfg.assignment_target_user_id || null
     crmSyncTarget.value = cfg.crm_sync_target || 'none'
     slackNotifyEnabled.value = !!cfg.slack_notify_enabled
     seedDefaultsIfEmpty()
   } catch {
+    loadFailed.value = true
     toast.error('Failed to load lead capture settings')
   } finally {
     loading.value = false
   }
+  if (loadFailed.value) return
   try {
     crmConnections.value = await crmService.listConnections()
   } catch {
@@ -141,6 +153,7 @@ async function load() {
 }
 
 async function save() {
+  if (loading.value || loadFailed.value || saving.value) return
   saving.value = true
   try {
     const updated: LeadCaptureConfig = await leadCaptureService.updateConfig(props.agentId, {
@@ -148,9 +161,9 @@ async function save() {
       require_consent: requireConsent.value,
       guidance: guidance.value.trim() || null,
       fields: fields.value,
-      assignment_mode: assignmentMode.value as any,
-      assignment_target_user_id: null,
-      crm_sync_target: crmSyncTarget.value as any,
+      assignment_mode: assignmentMode.value,
+      assignment_target_user_id: assignmentTarget.value,
+      crm_sync_target: crmSyncTarget.value,
       slack_notify_enabled: slackNotifyEnabled.value,
     })
     enabled.value = !!updated.enabled
@@ -166,7 +179,11 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="lead-capture-tab" v-if="!loading">
+  <div class="lead-capture-tab" v-if="loadFailed">
+    <p role="alert">Lead capture settings could not be loaded. Your saved settings have not been changed.</p>
+    <button class="lc-save" type="button" @click="load">Retry</button>
+  </div>
+  <div class="lead-capture-tab" v-else-if="!loading">
     <div class="lc-header">
       <div>
         <h3 class="lc-title">Lead capture</h3>
@@ -185,7 +202,7 @@ onMounted(load)
               <div class="lc-toggle-title">Enable lead capture</div>
               <div class="lc-toggle-desc">The agent decides when to ask (like transfer-to-human) and captures details conversationally.</div>
             </div>
-            <button class="lc-switch" :class="{ on: enabled }" @click="enabled = !enabled" :aria-pressed="enabled">
+            <button class="lc-switch" :class="{ on: enabled }" type="button" aria-label="Enable lead capture" @click="enabled = !enabled" :aria-pressed="enabled">
               <span class="lc-knob"></span>
             </button>
           </div>
@@ -200,6 +217,8 @@ onMounted(load)
               <button
                 v-for="sf in STANDARD_FIELDS" :key="sf.key"
                 class="lc-chip" :class="{ on: isStandardEnabled(sf.key) }"
+                type="button"
+                :disabled="sf.key === 'email'"
                 @click="toggleStandard(sf.key)"
               >
                 <span class="lc-cbox" :class="{ on: isStandardEnabled(sf.key) }">
@@ -244,7 +263,7 @@ onMounted(load)
                 <div class="lc-toggle-title">Require consent <span class="lc-badge">GDPR</span></div>
                 <div class="lc-toggle-desc">The agent must get an explicit “yes” before a lead is recorded. Recommended.</div>
               </div>
-              <button class="lc-switch" :class="{ on: requireConsent }" @click="requireConsent = !requireConsent" :aria-pressed="requireConsent">
+              <button class="lc-switch" :class="{ on: requireConsent }" type="button" aria-label="Require consent" @click="requireConsent = !requireConsent" :aria-pressed="requireConsent">
                 <span class="lc-knob"></span>
               </button>
             </div>
@@ -313,10 +332,10 @@ onMounted(load)
             <div class="lc-pv-msg bot">Yes — one-click Shopify install, and I can look up orders live in chat.</div>
             <template v-if="enabled">
               <div class="lc-pv-msg bot">Happy to set this up for your store — could I grab your {{ firstAskLabel }} so a specialist can follow up?</div>
-              <div class="lc-pv-msg user">Sure — jane@acme.com</div>
+              <div class="lc-pv-msg user">Sure — jane@example.com</div>
               <div v-if="requireConsent" class="lc-pv-msg bot">Great — ok if someone reaches out to you there?</div>
               <div v-if="requireConsent" class="lc-pv-msg user">Yep, go ahead.</div>
-              <div class="lc-pv-msg bot">Perfect — I'll have a specialist reach out at jane@acme.com. 👍</div>
+              <div class="lc-pv-msg bot">Perfect — I'll have a specialist reach out at jane@example.com. 👍</div>
             </template>
             <div v-else class="lc-pv-tagline">capture off · answers only</div>
           </div>
