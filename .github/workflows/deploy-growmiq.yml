@@ -176,7 +176,7 @@ jobs:
 
   connection:
     name: Verify existing VPS stack (read only)
-    if: github.repository == 'deemalvidarshana/chattmate'
+    if: github.repository == 'deemalvidarshana/chattmate' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Configure pinned SSH connection
@@ -193,15 +193,35 @@ jobs:
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
-        run: >-
-          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes
-          -o StrictHostKeyChecking=yes -o ConnectTimeout=30
-          "$VPS_USER@$VPS_HOST" check
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          ssh_log=$(mktemp)
+          trap 'rm -f "$ssh_log"' EXIT
+          for attempt in 1 2 3; do
+            : > "$ssh_log"
+            if ssh -v -E "$ssh_log" -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes \
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+                "$VPS_USER@$VPS_HOST" check; then
+              exit 0
+            else
+              status=$?
+            fi
+            if [[ "$status" -ne 255 || "$attempt" -eq 3 ]] ||
+                grep -Fq 'Connection established.' "$ssh_log" ||
+                ! grep -Eq '^ssh: connect to host .+ port [0-9]+: Connection timed out$' "$ssh_log"; then
+              echo "::error::Pinned VPS check failed (SSH exit $status, attempt $attempt)."
+              exit "$status"
+            fi
+            echo "::warning::VPS check could not establish TCP connection; retrying."
+            sleep "$((5 * attempt))"
+          done
 
   deploy:
     name: Deploy ChatterMate app containers only
     if: >-
       github.repository == 'deemalvidarshana/chattmate' &&
+      github.ref == 'refs/heads/main' &&
       vars.PRODUCTION_DEPLOY_ENABLED == 'true' &&
       (github.event_name == 'push' || inputs.deploy)
     needs: [verify, backend-test, frontend-test, connection]
@@ -224,9 +244,33 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
           set -euo pipefail
-          git archive --format=tar "$GITHUB_SHA" | gzip | \
-            ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes \
-              -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
-              "$VPS_USER@$VPS_HOST" "deploy $GITHUB_SHA"
+          export LC_ALL=C
+          temp_dir=$(mktemp -d)
+          trap 'rm -rf "$temp_dir"' EXIT
+          archive="$temp_dir/release.tar.gz"
+          ssh_log="$temp_dir/ssh.log"
+          # Build the archive before the connection so upstream pipeline failure
+          # cannot masquerade as a remote submission failure.
+          git archive --format=tar "$GITHUB_SHA" | gzip > "$archive"
+          for attempt in 1 2 3; do
+            : > "$ssh_log"
+            if ssh -v -E "$ssh_log" -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes \
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+                "$VPS_USER@$VPS_HOST" "deploy $GITHUB_SHA" < "$archive"; then
+              exit 0
+            else
+              status=$?
+            fi
+            # Only retry before a TCP connection exists. If a remote command
+            # could have started, do not resubmit the archive automatically.
+            if [[ "$status" -ne 255 || "$attempt" -eq 3 ]] ||
+                grep -Fq 'Connection established.' "$ssh_log" ||
+                ! grep -Eq '^ssh: connect to host .+ port [0-9]+: Connection timed out$' "$ssh_log"; then
+              echo "::error::Pinned VPS deployment failed (SSH exit $status, attempt $attempt); no automatic resubmission."
+              exit "$status"
+            fi
+            echo "::warning::VPS deployment could not establish TCP connection before upload; retrying."
+            sleep "$((5 * attempt))"
+          done
       - name: Check public endpoint (read only)
         run: curl --fail --silent --show-error --retry 3 https://chat.growmiq.io/ -o /dev/null
