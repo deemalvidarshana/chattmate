@@ -149,7 +149,7 @@ function validateExtension(filename: string, mimeType: string): { valid: boolean
   return { valid: true }
 }
 
-export function useWidgetFiles(canAttach: () => boolean) {
+export function useWidgetFiles(canAttach: () => boolean, allowedMimeTypes: () => readonly string[] | null = () => null) {
   // File handling state
   const uploadedAttachments = ref<Array<{
     content: string
@@ -217,14 +217,6 @@ export function useWidgetFiles(canAttach: () => boolean) {
     if (files && files.length > 0) {
       await uploadFiles(Array.from(files))
     }
-  }
-
-  const handleDragOver = (event: DragEvent) => {
-    event.preventDefault()
-  }
-
-  const handleDragLeave = (event: DragEvent) => {
-    event.preventDefault()
   }
 
   // Handle paste events
@@ -340,6 +332,11 @@ export function useWidgetFiles(canAttach: () => boolean) {
       if (uploadedAttachments.value.some(attachment => attachment.filename === file.name)) continue
       try {
         const mimeType = file.type || EXTENSION_TO_MIME[file.name.toLowerCase().slice(file.name.lastIndexOf('.'))] || ''
+        const policy = allowedMimeTypes()
+        if (policy && !policy.includes(mimeType)) {
+          alert('This file type is disabled for this chat.')
+          continue
+        }
         const validExtension = validateExtension(file.name, mimeType)
         if (!ALLOWED_FILE_TYPES.has(mimeType) || !validExtension.valid) {
           alert(validExtension.error || 'This file type is not supported.')
@@ -432,8 +429,6 @@ export function useWidgetFiles(canAttach: () => boolean) {
     getPreviewUrl,
     handleFileSelect,
     handleDrop,
-    handleDragOver,
-    handleDragLeave,
     handlePaste,
     uploadFiles,
     removeAttachment,

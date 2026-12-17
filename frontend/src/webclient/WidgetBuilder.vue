@@ -344,6 +344,7 @@ if (initialData?.initialToken) {
 
 // Initialize allowAttachments from __INITIAL_DATA__
 const allowAttachments = ref(false)
+const allowedAttachmentMimeTypes = ref<string[] | null>(null)
 if (initialData?.allowAttachments !== undefined) {
     allowAttachments.value = initialData.allowAttachments
 }
@@ -386,7 +387,10 @@ const {
     openPreview,
     closePreview,
     isImage
-} = useWidgetFiles(() => allowAttachments.value && isMessageInputEnabled.value)
+} = useWidgetFiles(
+    () => allowAttachments.value && isMessageInputEnabled.value,
+    () => allowedAttachmentMimeTypes.value
+)
 
 // Check if there's an active form being displayed
 const hasActiveForm = computed(() => {
@@ -868,6 +872,10 @@ const checkAuthorization = async () => {
         if (data.agent?.allow_attachments !== undefined) {
             allowAttachments.value = data.agent.allow_attachments
         }
+        const configuredMimeTypes = data.agent?.allowed_attachment_mime_types
+        allowedAttachmentMimeTypes.value = Array.isArray(configuredMimeTypes)
+            ? configuredMimeTypes.filter((type) => typeof type === 'string')
+            : null
         voiceEnabled.value = Boolean(data.agent?.voice_enabled)
 
         // Update workflow status in initial data if received from backend
@@ -1409,8 +1417,16 @@ const removeUrls = (text) => {
 // File upload functionality (remaining local state)
 const isUploading = ref(false)
 const maxFiles = 3
-const photoTypes = 'image/jpeg,image/png,image/gif,image/webp'
-const acceptTypes = photoTypes + ',.pdf,.doc,.docx,.txt,.csv,.xlsx,.xls'
+const widgetPhotoTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+const widgetDocumentTypes = ['application/pdf', 'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'text/plain', 'text/csv', 'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+const allowedPickerValues = (values: string[]) => values.filter(type =>
+    !allowedAttachmentMimeTypes.value || allowedAttachmentMimeTypes.value.includes(type)
+)
+const photoTypes = computed(() => allowedPickerValues(widgetPhotoTypes).join(','))
+const acceptTypes = computed(() => allowedPickerValues([...widgetPhotoTypes, ...widgetDocumentTypes]).join(','))
 
 const closeAttachmentChoices = (restoreFocus = false) => {
     attachmentChoicesOpen.value = false
@@ -1436,8 +1452,8 @@ const stageAttachmentInput = async (handler: (event: any) => Promise<void>, even
 
 onUnmounted(clearAttachments)
 
-watch(allowAttachments, (enabled) => {
-    if (!enabled) {
+watch([allowAttachments, allowedAttachmentMimeTypes], ([enabled, mimeTypes], [wasEnabled, previousTypes]) => {
+    if (!enabled || (wasEnabled && mimeTypes?.join(',') !== previousTypes?.join(','))) {
         closeAttachmentChoices()
         clearAttachments()
     }
@@ -1447,7 +1463,7 @@ watch(allowAttachments, (enabled) => {
 const isHandedOverToHuman = computed(() => !!humanAgent.value?.human_agent_name)
 
 const canUploadMore = computed(() => {
-  return allowAttachments.value && uploadedAttachments.value.length < maxFiles
+  return allowAttachments.value && !!acceptTypes.value && uploadedAttachments.value.length < maxFiles
 })
 
 
@@ -2993,7 +3009,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
             <div v-if="!shouldShowNewConversationOption && !showEmailGate" class="chat-input" :class="{ 'ask-anything-input': isAskAnythingStyle }">
                 <input v-if="allowAttachments" ref="fileInputRef" type="file" :accept="acceptTypes"
                     multiple hidden @change="stageAttachmentInput(handleFileSelect, $event)" />
-                <input v-if="allowAttachments" ref="photoInputRef" type="file" :accept="photoTypes"
+                <input v-if="allowAttachments && photoTypes" ref="photoInputRef" type="file" :accept="photoTypes"
                     multiple hidden @change="stageAttachmentInput(handleFileSelect, $event)" />
 
                 <!-- File previews -->
@@ -3060,7 +3076,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                             <button type="button" @click="chooseAttachment(false)">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10zM13 3v7h7M8 15h8"/></svg>Attach file
                             </button>
-                            <button type="button" @click="chooseAttachment(true)">
+                            <button v-if="photoTypes" type="button" @click="chooseAttachment(true)">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>Choose photo
                             </button>
                         </div>

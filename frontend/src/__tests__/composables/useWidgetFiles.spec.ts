@@ -34,6 +34,14 @@ describe('widget attachment staging', () => {
     expect(files.uploadedAttachments.value).toEqual([])
   })
 
+  it('respects the file types set for the agent', async () => {
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    const files = useWidgetFiles(() => true, () => ['application/pdf'])
+    await files.uploadFiles([textFile()])
+    expect(files.uploadedAttachments.value).toEqual([])
+    expect(alert).toHaveBeenCalledWith('This file type is disabled for this chat.')
+  })
+
   it('rejects unsupported extensions instead of staging them', async () => {
     const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
     const files = useWidgetFiles(() => true)
