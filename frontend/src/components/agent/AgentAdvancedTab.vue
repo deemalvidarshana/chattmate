@@ -93,36 +93,6 @@ const handleCancel = () => {
   error.value = null
 }
 
-// Handle attachments setting toggle
-const updateAttachmentsSetting = async (enabled: boolean) => {
-  if (busy.value) return
-  writingSetting.value = true
-  try {
-    // Call API to save the setting
-    const updatedAgent = await agentService.updateAgent(agentRef.value.id, {
-      allow_attachments: enabled
-    })
-    
-    // Update local reference
-    agentRef.value.allow_attachments = updatedAgent.allow_attachments
-    
-    // Emit update to parent
-    emit('update', updatedAgent)
-    
-    // Show success toast
-    toast.success('Attachment setting updated', {
-      duration: 2000
-    })
-  } catch (err) {
-    console.error('Failed to update attachments setting:', err)
-    toast.error('Failed to update attachment setting', {
-      duration: 2000
-    })
-  } finally {
-    writingSetting.value = false
-  }
-}
-
 // Allowed file type categories
 const fileTypeCategories = [
   { value: 'images', label: 'Images', description: 'JPG, PNG, GIF, WebP' },
@@ -342,28 +312,20 @@ const updateTokenAuthSetting = async (enabled: boolean) => {
               </svg>
             </div>
             <div class="card-meta">
-              <div class="card-title">File attachments</div>
-              <div class="card-desc">Allow users to upload files during human-agent handoff.</div>
+              <div class="card-title">Allowed file types</div>
+              <div class="card-desc">Choose accepted formats. Turn visitor uploads on or off under Chat Customization → Widget features.</div>
             </div>
           </div>
-          <label class="switch">
-            <input
-              type="checkbox"
-              :checked="agentRef.allow_attachments"
-              aria-label="File attachments"
-              @click.prevent="updateAttachmentsSetting(!agentRef.allow_attachments)"
-              :disabled="busy"
-            >
-            <span class="slider" :class="{ 'enabled': agentRef.allow_attachments }"></span>
-          </label>
         </div>
 
-        <div v-if="agentRef.allow_attachments" class="card-extra">
+        <div class="card-extra">
           <div class="file-types-grid">
             <button
               v-for="category in fileTypeCategories"
               :key="category.value"
+              type="button"
               class="file-type-chip"
+              :aria-pressed="isCategorySelected(category.value)"
               :class="{ 'selected': isCategorySelected(category.value) }"
               :disabled="busy"
               @click="toggleFileTypeCategory(category.value)"
@@ -375,12 +337,8 @@ const updateTokenAuthSetting = async (enabled: boolean) => {
             </button>
           </div>
           <p class="extra-note">
-            Customers can upload files once a human agent joins the conversation.
+            Fixed upload limits: 5 MB per image and 10 MB per other file.
           </p>
-        </div>
-
-        <div v-else class="card-extra">
-          <p class="extra-note">Enable to allow file uploads during human-agent conversations.</p>
         </div>
       </div>
     </div>

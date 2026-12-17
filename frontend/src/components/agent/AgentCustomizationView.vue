@@ -699,7 +699,7 @@ const isSectionExpanded = (sectionId: string) => {
                     <span class="citations-toggle-track"><span class="citations-toggle-thumb"></span></span>
                     <span class="citations-toggle-text">
                         <span class="citations-toggle-title">File uploads</span>
-                        <span class="citations-toggle-desc">Let visitors attach permitted files. To change permitted file types, use Advanced.</span>
+                        <span class="citations-toggle-desc">Let visitors attach permitted files. Click Save Changes to apply. Manage accepted formats under Advanced.</span>
                     </span>
                 </label>
             </div>

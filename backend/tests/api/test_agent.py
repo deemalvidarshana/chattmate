@@ -25,7 +25,11 @@ from uuid import UUID, uuid4
 from datetime import datetime
 import os
 from typing import Dict, Generator
-from app.api import agent as agent_router
+from app.api import agent as agent_router, widget as widget_router
+from app.core.security import create_conversation_token
+from app.models.widget import Widget
+from app.repositories.customer import CustomerRepository
+from app.services.file_upload_service import FileUploadService
 from app.core.auth import get_current_user, require_permissions, get_unified_auth
 from app.models.schemas.agent_customization import CustomizationCreate
 from app.database import get_db
@@ -39,6 +43,7 @@ app.include_router(
     prefix="/api/agents",
     tags=["agent"]
 )
+app.include_router(widget_router.router, prefix="/api/widgets", tags=["widget"])
 
 @pytest.fixture
 def test_permissions(db) -> list[Permission]:
@@ -404,6 +409,54 @@ def test_widget_features_and_color_save_together(client, db, test_agent, calls, 
     assert response.json()["allow_attachments"] is uploads
     db.expire_all()
     assert db.get(Agent, test_agent.id).allow_attachments is uploads
+
+
+@pytest.mark.parametrize("require_token_auth,allowed_types", [(False, None), (True, ["documents"])])
+def test_customization_upload_switch_controls_widget(
+    client, db, test_agent, require_token_auth, allowed_types, monkeypatch
+):
+    # Use real signed tokens, with only their revocation registry in memory.
+    issued_tokens = set()
+
+    def remember_token(jti, *args):
+        issued_tokens.add(jti)
+        return True
+
+    monkeypatch.setattr("app.core.security._store_token_in_redis", remember_token)
+    monkeypatch.setattr("app.core.security._is_token_in_redis", issued_tokens.__contains__)
+    test_agent.require_token_auth = require_token_auth
+    test_agent.allowed_attachment_types = allowed_types
+    widget = Widget(name="Test widget", organization_id=test_agent.organization_id, agent_id=test_agent.id)
+    db.add(widget)
+    db.commit()
+    customer = CustomerRepository(db).create_customer("test-upload@example.com", test_agent.organization_id)
+    verified_token = create_conversation_token(customer_id=str(customer.id), widget_id=widget.id)
+    auth = {"Authorization": f"Bearer {verified_token}"}
+    if require_token_auth:
+        assert client.get(f"/api/widgets/{widget.id}/data").status_code == 401
+
+    expected_mimes = sorted(FileUploadService.get_allowed_types_for_agent(allowed_types))
+    for enabled in (True, False):
+        result = client.post(f"/api/agents/{test_agent.id}/customization", json={"allow_attachments": enabled})
+        assert result.status_code == 200
+        assert result.json()["allow_attachments"] is enabled
+
+        # An unrelated appearance save cannot overwrite the attachment switch.
+        result = client.post(f"/api/agents/{test_agent.id}/customization", json={"accent_color": "#1561D9"})
+        assert result.status_code == 200
+        assert result.json()["allow_attachments"] is enabled
+
+        html = client.get(f"/api/widgets/{widget.id}/data", headers=auth if require_token_auth else {})
+        assert html.status_code == 200
+        assert f"allowAttachments: {str(enabled).lower()}" in html.text
+
+        response = client.get(f"/api/widgets/{widget.id}", headers=auth)
+        assert response.status_code == 200
+        public_agent = response.json()["agent"]
+        assert public_agent["allow_attachments"] is enabled
+        assert public_agent["allowed_attachment_mime_types"] == (expected_mimes if enabled else [])
+        db.expire_all()
+        assert db.get(Agent, test_agent.id).allowed_attachment_types == allowed_types
 
 
 @pytest.mark.parametrize("payload", [
