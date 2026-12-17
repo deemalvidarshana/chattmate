@@ -464,17 +464,11 @@ async def check_connection(
         # Get shops for the current organization
         org_id_str = str(organization.id) if organization.id else None
         shop_repository = ShopifyShopRepository(db)
-        shops = shop_repository.get_shops_by_organization(org_id_str, limit=1)
-        is_connected = len(shops) > 0 and any(shop.is_installed for shop in shops)
-        
-        result = {
-            "connected": is_connected
-        }
-        
-        # If connected, include the shop domain
-        if is_connected:
-            result["shop_domain"] = shops[0].shop_domain
-        
+        shops = shop_repository.get_shops_by_organization(org_id_str, limit=10)
+        installed = next((shop for shop in shops if shop.is_installed), None)
+        result = {"connected": installed is not None}
+        if installed is not None:
+            result["shop_domain"] = installed.shop_domain
         return result
     except Exception as e:
         logger.error(f"Error checking Shopify connection: {str(e)}")

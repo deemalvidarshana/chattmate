@@ -21,21 +21,8 @@ import { apiPath } from '@/config/api'
  * Check if Shopify is connected for the current organization
  */
 export const checkShopifyConnection = async () => {
-  try {
-    // Gets the first connected shop to determine if Shopify is connected
-    const response = await api.get('/shopify/shops?limit=1')
-    const shops = response.data
-    const isConnected = shops && shops.length > 0 && shops[0].is_installed
-    
-    // Return connection status and shop domain if available
-    return { 
-      connected: isConnected, 
-      shop_domain: isConnected ? shops[0].shop_domain : '',
-    }
-  } catch (error) {
-    console.error('Error checking Shopify connection:', error)
-    return { connected: false }
-  }
+  const response = await api.get<{ connected: boolean; shop_domain?: string }>('/shopify/status')
+  return response.data
 }
 
 /**
@@ -114,8 +101,11 @@ export const getAgentShopifyConfig = async (agentId: string) => {
     const response = await api.get(`/shopify/agent-config/${agentId}`)
     return response.data
   } catch (error) {
-    console.error('Error getting agent Shopify config:', error)
-    return { enabled: false }
+    if ((error as { response?: { status?: number; data?: { detail?: string } } })?.response?.status === 404 &&
+        (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail === 'Shopify configuration not found for this agent') {
+      return { enabled: false }
+    }
+    throw error
   }
 }
 

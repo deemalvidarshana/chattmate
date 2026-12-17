@@ -16,7 +16,7 @@ limitations under the License.
 
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue'
-import { checkShopifyConnection } from '@/services/shopify'
+import { checkShopifyConnection, getAgentShopifyConfig, saveAgentShopifyConfig } from '@/services/shopify'
 import channelsService, { type ChannelAccount } from '@/services/channels'
 
 interface JiraProject {
@@ -85,28 +85,19 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
-  // Shopify props
-  shopifyIntegrationEnabled: {
-    type: Boolean,
-    default: false
-  },
-  shopifyLoading: {
-    type: Boolean,
-    default: false
-  },
-  shopifyError: {
-    type: String,
-    default: ''
-  }
+
 })
 
 // Local state for Shopify connection
 const shopifyConnected = ref(false)
 const shopifyShopDomain = ref('')
 const shopifyLoading = ref(true)
-const localShopifyEnabled = ref(props.shopifyIntegrationEnabled)
+const localShopifyEnabled = ref(false)
 const shopifyToggleInProgress = ref(false)
 const shopifyError = ref('')
+const shopifyStatusError = ref('')
+const channelLookupError = ref('')
+const channelLoading = ref(true)
 
 // Local state for messaging-channel routing (Telegram, WhatsApp, Messenger, Instagram)
 const MESSAGING_CHANNELS = ['telegram', 'whatsapp', 'messenger', 'instagram', 'slack', 'email', 'sms', 'line']
@@ -118,24 +109,37 @@ const channelAccounts = ref<ChannelAccount[]>([])
 const channelSaving = ref(false)
 
 const fetchChannelAccounts = async () => {
+  channelLoading.value = true
+  channelLookupError.value = ''
   try {
     const accounts = await channelsService.listAccounts()
     channelAccounts.value = accounts.filter(a => MESSAGING_CHANNELS.includes(a.channel_type))
   } catch (error) {
+    channelLookupError.value = 'Could not check messaging channels. Try again.'
     console.error('Error loading channel accounts:', error)
+  } finally {
+    channelLoading.value = false
   }
 }
 
-const toggleChannelAccount = async (account: ChannelAccount) => {
+const toggleChannelAccount = async (account: ChannelAccount, event: Event) => {
+  const checkbox = event.currentTarget as HTMLInputElement
+  const wasAssigned = account.agent_id === props.agentId
+  checkbox.checked = wasAssigned
+  if (channelSaving.value) return
+  channelLookupError.value = ''
   try {
     channelSaving.value = true
-    if (account.agent_id === props.agentId) {
+    let updated: ChannelAccount
+    if (wasAssigned) {
       await channelsService.clearAccountAgent(account.id)
+      updated = { ...account, agent_id: undefined }
     } else {
-      await channelsService.setAccountAgent(account.id, props.agentId)
+      updated = await channelsService.setAccountAgent(account.id, props.agentId)
     }
-    await fetchChannelAccounts()
-  } catch (error: any) {
+    channelAccounts.value = channelAccounts.value.map(item => item.id === account.id ? updated : item)
+  } catch (error) {
+    channelLookupError.value = 'Routing was not saved. Check that you have permission and try again.'
     console.error('Error updating channel routing:', error)
   } finally {
     channelSaving.value = false
@@ -147,9 +151,7 @@ const emit = defineEmits([
   'toggle-ticketing',
   'handle-project-change',
   'handle-issue-type-change',
-  'save-jira-config',
-  'toggle-shopify-integration',
-  'save-shopify-config'
+  'save-jira-config'
 ])
 
 const toggleTicketing = () => {
@@ -168,22 +170,6 @@ watch(() => props.selectedProject, (newValue) => {
 
 watch(() => props.selectedIssueType, (newValue) => {
   localSelectedIssueType.value = newValue
-})
-
-// Update localShopifyEnabled when prop changes
-watch(() => props.shopifyIntegrationEnabled, (newValue) => {
-  localShopifyEnabled.value = newValue
-  // Reset error when parent updates the enabled state successfully
-  shopifyError.value = ''
-})
-
-// Update error state when parent passes error
-watch(() => props.shopifyError, (newValue) => {
-  if (newValue) {
-    shopifyError.value = newValue
-    // Revert the toggle if there's an error
-    localShopifyEnabled.value = props.shopifyIntegrationEnabled
-  }
 })
 
 const ticketReasons = [
@@ -214,29 +200,23 @@ const toggleCreateTicket = () => {
   emit('toggle-create-ticket')
 }
 
-const toggleShopifyIntegration = () => {
-  // Store the previous value in case we need to revert
-  
-  // Show loading state
+const toggleShopifyIntegration = async (event: Event) => {
+  const checkbox = event.currentTarget as HTMLInputElement
+  const requested = checkbox.checked
+  // Show the last persisted setting while the request is in progress.
+  checkbox.checked = localShopifyEnabled.value
+  if (shopifyToggleInProgress.value || !shopifyConnected.value || shopifyStatusError.value) return
+  shopifyError.value = ''
   shopifyToggleInProgress.value = true
-  
-  // Update the local state optimistically
-  localShopifyEnabled.value = !localShopifyEnabled.value
-  
-  // Emit the event for parent to handle
-  emit('toggle-shopify-integration')
-  
-  // The parent component should call an API method and handle errors
-  // If an error occurs, the watch on props.shopifyError will revert the state
-  
-  // For demo purposes, let's set a timeout to simulate API call
-  // This should be removed in production as the parent component should control this
-  setTimeout(() => {
-    // Auto-reset progress after 3 seconds if parent doesn't control it
-    if (shopifyToggleInProgress.value) {
-      shopifyToggleInProgress.value = false
-    }
-  }, 3000)
+  try {
+    const config = await saveAgentShopifyConfig(props.agentId, { enabled: requested })
+    localShopifyEnabled.value = config.enabled
+  } catch (error) {
+    console.error('Could not save Shopify agent configuration:', error)
+    shopifyError.value = 'Shopify setting was not saved. Please try again.'
+  } finally {
+    shopifyToggleInProgress.value = false
+  }
 }
 
 const handleProjectChange = () => {
@@ -257,15 +237,21 @@ const saveJiraConfig = () => {
 
 // Fetch Shopify connection status
 const fetchShopifyStatus = async () => {
+  shopifyLoading.value = true
+  shopifyStatusError.value = ''
   try {
-    shopifyLoading.value = true
     const data = await checkShopifyConnection()
     shopifyConnected.value = data.connected
     shopifyShopDomain.value = data.shop_domain || ''
-    console.log('Shopify connection status:', data)
+    if (data.connected) {
+      const config = await getAgentShopifyConfig(props.agentId)
+      localShopifyEnabled.value = config.enabled
+    } else {
+      localShopifyEnabled.value = false
+    }
   } catch (error) {
-    console.error('Error checking Shopify connection:', error)
-    shopifyConnected.value = false
+    console.error('Error checking Shopify:', error)
+    shopifyStatusError.value = 'Could not verify Shopify status. Check your access and try again.'
   } finally {
     shopifyLoading.value = false
   }
@@ -447,7 +433,7 @@ onMounted(async () => {
             </div>
           </div>
           <router-link
-            v-if="!shopifyConnected"
+            v-if="!shopifyConnected && !shopifyLoading && !shopifyStatusError"
             to="/settings/integrations"
             class="connect-btn"
           >
@@ -461,7 +447,12 @@ onMounted(async () => {
             Manage
           </router-link>
         </div>
-        <div v-if="shopifyConnected" class="ticket-toggle">
+        <p v-if="shopifyLoading" class="helper-text" role="status">Checking Shopify connection...</p>
+        <p v-else-if="shopifyStatusError" class="helper-text" role="status">
+          {{ shopifyStatusError }}
+          <button type="button" class="connect-link" @click="fetchShopifyStatus">Retry</button>
+        </p>
+        <div v-else-if="shopifyConnected" class="ticket-toggle">
           <div class="toggle-header">
             <h5 class="toggle-title">Enable Shopify Features</h5>
             <div class="toggle-with-loader">
@@ -472,9 +463,10 @@ onMounted(async () => {
               </div>
               <label class="switch" v-tooltip="shopifyTooltipContent">
                 <input type="checkbox" 
-                  v-model="localShopifyEnabled"
+                  :checked="localShopifyEnabled"
+                  aria-label="Enable Shopify features"
                   @change="toggleShopifyIntegration"
-                  :disabled="shopifyLoading || props.shopifyLoading || shopifyToggleInProgress"
+                  :disabled="shopifyToggleInProgress"
                 >
                 <span class="slider" :class="{ 'in-progress': shopifyToggleInProgress }"></span>
               </label>
@@ -516,10 +508,15 @@ onMounted(async () => {
             </div>
           </div>
           <router-link to="/settings/integrations" class="connect-btn">
-            {{ channelAccounts.length > 0 ? 'Manage' : 'Connect' }}
+            {{ channelLoading || channelLookupError || channelAccounts.length > 0 ? 'Manage' : 'Connect' }}
           </router-link>
         </div>
 
+        <p v-if="channelLoading" class="helper-text" role="status">Checking messaging channels...</p>
+        <p v-if="channelLookupError" class="helper-text" role="status">
+          {{ channelLookupError }}
+          <button type="button" class="connect-link" @click="fetchChannelAccounts">Retry</button>
+        </p>
         <div v-if="channelAccounts.length > 0" class="msg-config">
           <p class="helper-text">
             Each connected account is answered by one agent. Toggle an account to route its conversations to this agent.
@@ -542,7 +539,8 @@ onMounted(async () => {
                 <input
                   type="checkbox"
                   :checked="account.agent_id === props.agentId"
-                  @change="toggleChannelAccount(account)"
+                  @change="toggleChannelAccount(account, $event)"
+                  :aria-label="'Route ' + (account.display_name || account.channel_type) + ' to this agent'"
                   :disabled="channelSaving"
                 />
                 <span class="msg-track"><span class="msg-thumb"></span></span>
@@ -550,7 +548,7 @@ onMounted(async () => {
             </div>
           </div>
         </div>
-        <div v-else class="no-channels-message">
+        <div v-else-if="!channelLoading && !channelLookupError" class="no-channels-message">
           No messaging channels connected yet. Connect one from Settings → Integrations.
         </div>
       </div>
