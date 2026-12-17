@@ -1135,7 +1135,6 @@ onMounted(async () => {
                                 :selected-issue-type="selectedIssueType"
                                 :loading-projects="loadingProjects"
                                 :loading-issue-types="loadingIssueTypes"
-                                :shopify-shop-domain="shopifyShopDomain"
                                 @toggle-ticketing="toggleTicketing"
                                 @toggle-create-ticket="toggleCreateTicket"
                                 @handle-project-change="handleProjectChange"
