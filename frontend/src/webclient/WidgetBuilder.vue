@@ -23,6 +23,7 @@ import { renderMarkdown } from './markdown'
 import voiceProcessorSource from './voice-audio-processor.js?raw'
 import AskAiPanel from './AskAiPanel.vue'
 import VoiceCallScreen from './VoiceCallScreen.vue'
+import ScalemiqFooterMark from '../components/common/ScalemiqFooterMark.vue'
 import WidgetRecoveryPanel, { type WidgetRecoveryKind } from './WidgetRecoveryPanel.vue'
 import { createVoiceActivityMeter } from './voice-activity'
 import { createVoiceAudioContext, resumeVoiceAudio, watchVoiceWorkletFailure } from './voice-sound'
@@ -2447,7 +2448,10 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
 
             <!-- Powered by footer for welcome message -->
             <div class="powered-by-welcome" :style="messageNameStyles">
-                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq mini</strong></a>
+                <a class="cm-powered-link cm-powered-link--brand" href="https://chat.growmiq.io/" target="_blank" rel="noopener">
+                    <ScalemiqFooterMark />
+                    <span><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq mini</strong></span>
+                </a>
             </div>
         </div>
 
@@ -3344,7 +3348,10 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
 
             <!-- Powered by footer -->
             <div class="powered-by" :style="messageNameStyles">
-                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq mini</strong></a>
+                <a class="cm-powered-link cm-powered-link--brand" href="https://chat.growmiq.io/" target="_blank" rel="noopener">
+                    <ScalemiqFooterMark />
+                    <span><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq mini</strong></span>
+                </a>
             </div>
         </div>
 
@@ -4035,6 +4042,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
 .cm-powered-prefix { opacity: 0.6; }
 .cm-brand { font-weight: 700; }
 .cm-powered-link { color: inherit; text-decoration: none; cursor: pointer; }
+.cm-powered-link--brand { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .cm-powered-link:hover .cm-brand { text-decoration: underline; }
 
 /* New conversation section styles */

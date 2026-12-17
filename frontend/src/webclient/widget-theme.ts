@@ -191,6 +191,9 @@ export function themeCssVars(chatStyle?: string | null, overrides?: ThemeOverrid
         '--cm-agent-bg': agentBg,
         '--cm-accent': accent,
         '--cm-on-accent': onAccent(accent),
+        // Official light and dark Scalemiq monogram fills.
+        '--cm-footer-mark-ink': cardIsLight ? '#141815' : '#F8FCF8',
+        '--cm-footer-mark-sage': cardIsLight ? '#537764' : '#A8CBB2',
         '--cm-presence': presence,
         '--cm-border': t.border,
         '--cm-glow': t.glow,
