@@ -24,6 +24,7 @@ import voiceProcessorSource from './voice-audio-processor.js?raw'
 import AskAiPanel from './AskAiPanel.vue'
 import VoiceCallScreen from './VoiceCallScreen.vue'
 import { createVoiceActivityMeter } from './voice-activity'
+import { createVoiceAudioContext, resumeVoiceAudio, watchVoiceWorkletFailure } from './voice-sound'
 import { resolveOrbStyle } from '../utils/orb'
 import { isEndChatMessage } from '../utils/endChat'
 import { AI_DISCLAIMER_TEXT, shouldShowAiDisclaimer } from '../utils/aiDisclaimer'
@@ -310,6 +311,9 @@ const voiceConnected = ref(false)
 const voiceMicMuted = ref(false)
 const voiceSpeakerMuted = ref(false)
 const voiceAudioLevel = ref(0)
+const voiceAudioPaused = ref(false)
+let removeVoiceAudioListeners: (() => void) | undefined
+let unwatchVoiceWorkletFailure: (() => void) | undefined
 const voiceCallError = ref('')
 const voiceStartButton = ref<HTMLButtonElement | null>(null)
 let voiceActivityMeter: ReturnType<typeof createVoiceActivityMeter> | undefined
@@ -611,6 +615,10 @@ const endVoiceCall = () => {
     voiceCallGeneration++
     clearTimeout(voiceConnectTimeout)
     voiceInputReady = false
+    removeVoiceAudioListeners?.()
+    removeVoiceAudioListeners = undefined
+    unwatchVoiceWorkletFailure?.()
+    unwatchVoiceWorkletFailure = undefined
     voiceActivityMeter?.stop()
     voiceActivityMeter = undefined
     stopVoice(voiceHandlers)
@@ -640,6 +648,7 @@ const endVoiceCall = () => {
     voiceConnected.value = false
     voiceMicMuted.value = false
     voiceSpeakerMuted.value = false
+    voiceAudioPaused.value = false
     voiceCallActive.value = false
     voiceCallStatus.value = 'Ready to talk'
     if (wasActive) {
@@ -653,7 +662,49 @@ const toggleVoiceMic = () => {
     voiceStream?.getAudioTracks().forEach((track) => { track.enabled = !voiceMicMuted.value })
     voiceWorklet?.port.postMessage({ type: 'capture', enabled: voiceInputReady && !voiceMicMuted.value })
 }
+const resumeVoiceSound = async () => {
+    const context = voiceAudioContext
+    if (!context || !voiceCallActive.value) return
+    const running = await resumeVoiceAudio(context)
+    if (context === voiceAudioContext && voiceCallActive.value) voiceAudioPaused.value = !running
+}
+
+const attachCompatibilityMic = (context: AudioContext) => {
+    if (!voiceSource || voiceProcessor || context !== voiceAudioContext) return
+    const source = voiceSource
+    const processor = context.createScriptProcessor(4096, 1, 1)
+    processor.onaudioprocess = (event) => {
+        if (context !== voiceAudioContext || !voiceInputReady || voiceMicMuted.value) return
+        sendVoiceAudio(downsamplePcm16(event.inputBuffer.getChannelData(0), context.sampleRate))
+    }
+    source.connect(processor)
+    processor.connect(context.destination)
+    voiceProcessor = processor
+}
+
+const fallbackFromFailedWorklet = (context: AudioContext, node: AudioWorkletNode) => {
+    if (context !== voiceAudioContext || node !== voiceWorklet || !voiceCallActive.value) return
+    voiceWorklet = null
+    node.port.onmessage = null
+    node.port.close()
+    node.disconnect()
+    if (voiceSource) {
+        try { voiceSource.disconnect(node) } catch (_) { /* processor never received a source */ }
+    }
+    try {
+        attachCompatibilityMic(context)
+    } catch (error) {
+        console.warn('Compatibility microphone unavailable', error)
+        endVoiceCall()
+        voiceCallError.value = 'This browser could not recover call audio. Try again.'
+    }
+}
+
 const toggleVoiceSpeaker = () => {
+    if (voiceAudioPaused.value) {
+        void resumeVoiceSound()
+        return
+    }
     voiceSpeakerMuted.value = !voiceSpeakerMuted.value
     if (voicePlaybackGain && voiceAudioContext) {
         voicePlaybackGain.gain.setTargetAtTime(voiceSpeakerMuted.value ? 0 : 0.95, voiceAudioContext.currentTime, 0.015)
@@ -720,23 +771,38 @@ const startVoiceCall = async () => {
     try {
         // Unlock playback during the tap itself, before the microphone permission
         // promise yields. Mobile browsers can otherwise leave audio suspended.
-        voiceAudioContext = new AudioContext({ latencyHint: 'interactive' })
-        const audioResume = voiceAudioContext.resume()
-        const unlock = voiceAudioContext.createBufferSource()
-        unlock.buffer = voiceAudioContext.createBuffer(1, 1, voiceAudioContext.sampleRate)
-        unlock.connect(voiceAudioContext.destination)
+        const context = createVoiceAudioContext(window)
+        voiceAudioContext = context
+        const refreshAudioState = () => {
+            if (context === voiceAudioContext) voiceAudioPaused.value = context.state !== 'running'
+        }
+        const restoreVisibleAudio = () => {
+            if (!document.hidden && context === voiceAudioContext && context.state !== 'running') {
+                void resumeVoiceSound()
+            }
+        }
+        context.addEventListener('statechange', refreshAudioState)
+        document.addEventListener('visibilitychange', restoreVisibleAudio)
+        removeVoiceAudioListeners = () => {
+            context.removeEventListener('statechange', refreshAudioState)
+            document.removeEventListener('visibilitychange', restoreVisibleAudio)
+        }
+        const audioResume = resumeVoiceAudio(context)
+        const unlock = context.createBufferSource()
+        unlock.buffer = context.createBuffer(1, 1, context.sampleRate)
+        unlock.connect(context.destination)
         unlock.onended = () => unlock.disconnect()
         unlock.start()
         await audioResume
         if (generation !== voiceCallGeneration) return
-        voicePlaybackBus = voiceAudioContext.createGain()
+        refreshAudioState()
+        voicePlaybackBus = context.createGain()
         voicePlaybackGain = voiceAudioContext.createGain()
         voicePlaybackBus.connect(voicePlaybackGain)
         // Keep headroom instead of boosting/compressing every PCM packet.
         voicePlaybackGain.gain.value = 0.95
         voicePlaybackGain.connect(voiceAudioContext.destination)
-        if (voiceAudioContext.audioWorklet) {
-            const context = voiceAudioContext
+        if (context.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
             const moduleUrl = URL.createObjectURL(new Blob([voiceProcessorSource], { type: 'text/javascript' }))
             try {
                 await context.audioWorklet.addModule(moduleUrl)
@@ -744,8 +810,10 @@ const startVoiceCall = async () => {
                 voiceWorklet = new AudioWorkletNode(context, 'growmiq-voice-audio', {
                     numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
                 })
-                voiceWorklet.connect(voicePlaybackBus)
-                voiceWorklet.port.onmessage = ({ data }) => {
+                const node = voiceWorklet
+                unwatchVoiceWorkletFailure = watchVoiceWorkletFailure(node, () => fallbackFromFailedWorklet(context, node))
+                node.connect(voicePlaybackBus)
+                node.port.onmessage = ({ data }) => {
                     if (generation !== voiceCallGeneration || !voiceInputReady || voiceMicMuted.value) return
                     if (data.type === 'microphone') {
                         sendVoiceAudio(downsamplePcm16(data.samples, context.sampleRate))
@@ -753,6 +821,7 @@ const startVoiceCall = async () => {
                 }
             } catch (error) {
                 if (generation !== voiceCallGeneration) return
+                if (voiceWorklet) fallbackFromFailedWorklet(context, voiceWorklet)
                 console.warn('Audio worklet unavailable; using compatibility audio', error)
             } finally {
                 URL.revokeObjectURL(moduleUrl)
@@ -765,9 +834,10 @@ const startVoiceCall = async () => {
             return
         }
         voiceStream = stream
-        await voiceAudioContext.resume()
+        if (context.state !== 'running') await resumeVoiceAudio(context)
         if (generation !== voiceCallGeneration) return
-        playbackCursor = voiceAudioContext.currentTime
+        refreshAudioState()
+        playbackCursor = context.currentTime
         voiceInputReady = false
         voiceCallActive.value = true
         voiceCallStatus.value = 'Calling…'
@@ -780,13 +850,7 @@ const startVoiceCall = async () => {
         if (voiceWorklet) {
             voiceSource.connect(voiceWorklet)
         } else {
-            voiceProcessor = voiceAudioContext.createScriptProcessor(4096, 1, 1)
-            voiceProcessor.onaudioprocess = (event) => {
-                if (!voiceAudioContext || !voiceInputReady || voiceMicMuted.value) return
-                sendVoiceAudio(downsamplePcm16(event.inputBuffer.getChannelData(0), voiceAudioContext.sampleRate))
-            }
-            voiceSource.connect(voiceProcessor)
-            voiceProcessor.connect(voiceAudioContext.destination)
+            attachCompatibilityMic(context)
         }
         startVoice(voiceHandlers)
         if (!voiceConnected.value) {
@@ -2185,6 +2249,8 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
             :mic-muted="voiceMicMuted"
             :speaker-muted="voiceSpeakerMuted"
             :audio-level="voiceAudioLevel"
+            :audio-paused="voiceAudioPaused"
+            @resume-audio="resumeVoiceSound"
             @end="endVoiceCall"
             @toggle-mic="toggleVoiceMic"
             @toggle-speaker="toggleVoiceSpeaker"

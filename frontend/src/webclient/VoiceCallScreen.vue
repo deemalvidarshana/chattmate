@@ -9,11 +9,13 @@ const props = defineProps<{
     micMuted: boolean
     speakerMuted: boolean
     audioLevel: number
+    audioPaused?: boolean
 }>()
 const emit = defineEmits<{
     end: []
     'toggle-mic': []
     'toggle-speaker': []
+    'resume-audio': []
 }>()
 
 const exit = ref<HTMLButtonElement | null>(null)
@@ -49,6 +51,10 @@ const bars = [0.18, 0.27, 0.43, 0.71, 0.39, 0.64, 0.84, 1, 0.55, 0.76, 0.58, 0.4
             <div v-if="connected" class="voice-scene__wave" aria-hidden="true">
                 <i v-for="(weight, index) in bars" :key="index"
                     :style="{ '--amplitude': 0.12 + Math.min(1, Math.max(0, audioLevel)) * weight * .88 }" />
+            </div>
+            <div v-if="audioPaused" class="voice-scene__recovery">
+                <p role="status">Call audio is paused by the browser.</p>
+                <button type="button" @click="emit('resume-audio')">Resume audio</button>
             </div>
             <div class="voice-scene__controls">
                 <button v-if="connected" type="button" :aria-pressed="speakerMuted" @click="emit('toggle-speaker')">
@@ -116,6 +122,13 @@ const bars = [0.18, 0.27, 0.43, 0.71, 0.39, 0.64, 0.84, 1, 0.55, 0.76, 0.58, 0.4
 .voice-scene__wave i {
     width: 3px; height: 35px; border-radius: 99px; background: var(--cm-accent, #47dbc9);
     transform: scaleY(var(--amplitude, .12)); transition: transform .10s linear;
+}
+.voice-scene__recovery { display: grid; justify-items: center; gap: 2px; text-align: center; font-size: 13px; }
+.voice-scene__recovery p { margin: 0; }
+.voice-scene__recovery button {
+    border: 1px solid var(--cm-border, #456284); border-radius: 14px; background: var(--cm-accent, #47dbc9);
+    color: var(--cm-on-accent, #071424); min-height: 44px; padding: 0 15px; font: inherit;
+    font-weight: 650; cursor: pointer;
 }
 .voice-scene__controls { margin-top: 6px; display: flex; justify-content: center; align-items: flex-start; gap: clamp(9px, 3vw, 22px); }
 .voice-scene__controls button {
