@@ -23,6 +23,7 @@ import { renderMarkdown } from './markdown'
 import voiceProcessorSource from './voice-audio-processor.js?raw'
 import AskAiPanel from './AskAiPanel.vue'
 import VoiceCallScreen from './VoiceCallScreen.vue'
+import WidgetRecoveryPanel, { type WidgetRecoveryKind } from './WidgetRecoveryPanel.vue'
 import { createVoiceActivityMeter } from './voice-activity'
 import { createVoiceAudioContext, resumeVoiceAudio, watchVoiceWorkletFailure } from './voice-sound'
 import { resolveOrbStyle } from '../utils/orb'
@@ -35,7 +36,7 @@ import { useWidgetSocket } from '../composables/useWidgetSocket'
 import { useWidgetCustomization } from '../composables/useWidgetCustomization'
 import { useTypewriter } from '../composables/useTypewriter'
 import { useUnreadBadge } from '../composables/useUnreadBadge'
-import { themeCssVars } from './widget-theme'
+import { getThemeTokens, themeCssVars } from './widget-theme'
 import './widget-surface.css'
 import { useCurrency } from '../composables/useCurrency'
 import { formatDistanceToNow } from 'date-fns'
@@ -73,7 +74,6 @@ const {
     endChat: socketEndChat,
     loadChatHistory,
     connect,
-    reconnect,
     cleanup,
     humanAgent,
     onTakeover,
@@ -315,6 +315,8 @@ const voiceAudioPaused = ref(false)
 let removeVoiceAudioListeners: (() => void) | undefined
 let unwatchVoiceWorkletFailure: (() => void) | undefined
 const voiceCallError = ref('')
+const voicePermissionBlocked = ref(false)
+const reconnectingWidget = ref(false)
 const voiceStartButton = ref<HTMLButtonElement | null>(null)
 let voiceActivityMeter: ReturnType<typeof createVoiceActivityMeter> | undefined
 let voiceConnectTimeout: ReturnType<typeof setTimeout> | undefined
@@ -436,7 +438,9 @@ const isMessageInputEnabled = computed(() => {
 })
 
 const placeholderText = computed(() => {
-    return connectionStatus.value === 'connected' ? (isAskAnythingStyle.value ? 'Ask me anything...' : 'Type a message...') : 'Connecting...'
+    if (reconnectingWidget.value || connectionStatus.value === 'connecting') return 'Connecting…'
+    if (connectionStatus.value === 'failed') return 'Chat disconnected'
+    return isAskAnythingStyle.value ? 'Ask me anything...' : 'Type a message...'
 })
 
 // Update the sendMessage function
@@ -758,6 +762,7 @@ const voiceHandlers = {
 const startVoiceCall = async () => {
     if (!voiceEnabled.value || voiceCallActive.value) return
     voiceCallError.value = ''
+    voicePermissionBlocked.value = false
     if (!widgetId.value || !token.value || connectionStatus.value !== 'connected') {
         voiceCallError.value = 'Chat is not connected. Reconnect, then try your call again.'
         return
@@ -864,8 +869,10 @@ const startVoiceCall = async () => {
         if (generation !== voiceCallGeneration) return
         console.error('Unable to start voice call', error)
         endVoiceCall()
-        voiceCallError.value = (error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError'))
-            ? 'Microphone access is blocked. Allow it in your browser, then try again.'
+        voicePermissionBlocked.value = error instanceof DOMException
+            && (error.name === 'NotAllowedError' || error.name === 'SecurityError')
+        voiceCallError.value = voicePermissionBlocked.value
+            ? 'Allow microphone access in your browser, then try again.'
             : 'Microphone or voice connection unavailable. Please try again.'
     }
 }
@@ -873,7 +880,6 @@ const startVoiceCall = async () => {
 watch(connectionStatus, (status) => {
     if (status === 'connected' || !voiceCallActive.value) return
     endVoiceCall()
-    voiceCallError.value = 'The chat connection was lost. Reconnect before starting another call.'
 })
 watch(voiceEnabled, (enabled) => {
     if (!enabled && voiceCallActive.value) endVoiceCall()
@@ -890,6 +896,7 @@ const handleKeyPress = (event: KeyboardEvent) => {
 
 // Update the checkAuthorization function
 const checkAuthorization = async () => {
+    let requestDeadline: ReturnType<typeof setTimeout> | undefined
     try {
         if (!widgetId.value) {
             console.error('Widget ID is not available')
@@ -912,9 +919,9 @@ const checkAuthorization = async () => {
             headers['Authorization'] = `Bearer ${token.value}`
         }
 
-        const response = await fetch(url, {
-            headers
-        })
+        const request = new AbortController()
+        requestDeadline = setTimeout(() => request.abort(), 12000)
+        const response = await fetch(url, { headers, signal: request.signal })
 
         if (response.status === 401) {
             // Check the error detail to determine the type of 401
@@ -933,7 +940,8 @@ const checkAuthorization = async () => {
                     token.value = null
                 }
                 // For plain "Unauthorized" - this is a regular non-auth agent waiting for email
-                // Don't show auth error, just let the email input display
+                // Don't show auth error, just let the email input display.
+                connectionStatus.value = 'idle'
             } catch {
                 // If we can't parse the error, assume it's a token issue
                 authError.value = 'Authentication required. Your token has expired or is invalid. Please refresh the page.'
@@ -944,8 +952,13 @@ const checkAuthorization = async () => {
             return false
         }
 
+        if (response.status >= 500) {
+            connectionStatus.value = 'failed'
+            return false
+        }
+
         if (!response.ok) {
-            // Other error status
+            // Authentication and configuration errors retain their existing screens.
             try {
                 const errorData = await response.json()
                 authError.value = errorData.detail || `Error: ${response.statusText}`
@@ -973,17 +986,7 @@ const checkAuthorization = async () => {
         // 🔐 SECURITY: Pass token to WebSocket before connecting
         setToken(token.value || undefined)
 
-        // Connect socket and verify connection success
-        const connected = await connect()
-        if (!connected) {
-            console.error('Failed to connect to chat service')
-            authError.value = 'Failed to connect to chat service. Please try again.'
-            showAuthError.value = true
-            return false
-        }
-
-        await fetchChatHistory()
-
+        // Apply the returned theme and agent details even if the chat socket is offline.
         if (data.agent?.customization) {
             applyCustomization(data.agent.customization)
         }
@@ -1010,6 +1013,14 @@ const checkAuthorization = async () => {
             window.__INITIAL_DATA__.workflow = data.agent.workflow
         }
 
+        const connected = await connect()
+        if (!connected) {
+            connectionStatus.value = 'failed'
+            return false
+        }
+
+        await fetchChatHistory()
+
         // Get workflow state after successful connection
         if (data.agent?.workflow) {
             await getWorkflowState()
@@ -1018,11 +1029,10 @@ const checkAuthorization = async () => {
         return true
     } catch (error) {
         console.error('Error checking authorization:', error)
-        authError.value = 'An unexpected error occurred. Please try again.'
-        showAuthError.value = true
-        hasConversationToken.value = false
+        connectionStatus.value = 'failed'
         return false
     } finally {
+        clearTimeout(requestDeadline)
         isInitializing.value = false
     }
 }
@@ -1080,9 +1090,53 @@ watch(() => messages.value, (newMessages) => {
 
 // Add reconnect handler
 const handleReconnect = async () => {
-    const connected = await reconnect()
-    if (connected) {
-        await checkAuthorization()
+    if (reconnectingWidget.value || connectionStatus.value === 'connecting') return
+    reconnectingWidget.value = true
+    try {
+        const online = await checkAuthorization()
+        if (online) focusChatInput()
+    } finally {
+        reconnectingWidget.value = false
+    }
+}
+
+const focusChatInput = () => {
+    void nextTick(() => {
+        document.querySelector<HTMLInputElement>(
+            '.message-input input:enabled, .cm-email-gate-input:enabled, .askai__input:enabled, .welcome-message-field:enabled'
+        )?.focus({ preventScroll: true })
+    })
+}
+
+const dismissVoiceRecovery = () => {
+    voicePermissionBlocked.value = false
+    voiceCallError.value = ''
+    focusChatInput()
+}
+
+const recoveryKind = computed<WidgetRecoveryKind | null>(() => {
+    if (isInitializing.value || voiceCallActive.value) return null
+    if (reconnectingWidget.value || connectionStatus.value === 'connecting') return 'connecting'
+    if (connectionStatus.value === 'failed') return 'disconnected'
+    if (!voiceCallError.value) return null
+    return voicePermissionBlocked.value ? 'mic-blocked' : 'call-unavailable'
+})
+
+const recoveryBackground = computed(() => {
+    const configured = customization.value.chat_background_color || ''
+    if (/^#[0-9a-f]{6}$/i.test(configured)) return configured
+    const preset = getThemeTokens(customization.value.chat_style)
+    return preset.card.match(/#[0-9a-f]{6}/i)?.[0] || (preset.light ? '#ffffff' : '#171623')
+})
+
+const retryRecovery = () => {
+    if (recoveryKind.value === 'disconnected') {
+        void handleReconnect()
+        return
+    }
+    if (recoveryKind.value === 'mic-blocked' || recoveryKind.value === 'call-unavailable') {
+        // Preserve the user's click activation for microphone and audio unlock.
+        void startVoiceCall()
     }
 }
 
@@ -1652,10 +1706,7 @@ const initializeWidget = async () => {
 
         const isAuthorized = await checkAuthorization()
 
-        if (!isAuthorized) {
-            connectionStatus.value = 'connected'
-            return false
-        }
+        if (!isAuthorized) return false
 
         // For refresh cases, also check if we need to get workflow state
         if (window.__INITIAL_DATA__?.workflow && hasConversationToken.value) {
@@ -2039,9 +2090,12 @@ const submitEmailGate = async () => {
     emailGateError.value = ''
     submittingEmail.value = true
     try {
-        // Submit the email to the backend (associates it + (re)connects the socket).
-        await checkAuthorization()
-        emailCollected.value = true
+        // Continue past the gate only after the API and socket accepted the email.
+        const authorized = await checkAuthorization()
+        if (authorized) emailCollected.value = true
+        else if (!showAuthError.value && connectionStatus.value !== 'failed') {
+            emailGateError.value = 'Could not confirm this email. Please try again.'
+        }
     } catch {
         emailGateError.value = 'Something went wrong. Please try again.'
     } finally {
@@ -2255,10 +2309,6 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
             @toggle-mic="toggleVoiceMic"
             @toggle-speaker="toggleVoiceSpeaker"
         />
-        <div v-if="!voiceCallActive && voiceCallError" class="voice-call-error" role="alert">
-            {{ voiceCallError }}
-            <button type="button" aria-label="Dismiss call error" @click="voiceCallError = ''">×</button>
-        </div>
         <!-- Loading State -->
         <div v-if="isInitializing" class="initializing-overlay">
             <div class="loading-spinner">
@@ -2267,24 +2317,6 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                 <div class="dot"></div>
             </div>
             <div class="loading-text">Initializing chat...</div>
-        </div>
-
-        <!-- Connection Status -->
-        <div v-if="!isInitializing && connectionStatus !== 'connected'" class="connection-status" :class="connectionStatus">
-            <div v-if="connectionStatus === 'connecting'" class="connecting-message">
-                Connecting to chat service...
-                <div class="loading-dots">
-                    <div class="dot"></div>
-                    <div class="dot"></div>
-                    <div class="dot"></div>
-                </div>
-            </div>
-            <div v-else-if="connectionStatus === 'failed'" class="failed-message">
-                Connection failed.
-                <button @click="handleReconnect" class="reconnect-button">
-                    Click here to reconnect
-                </button>
-            </div>
         </div>
 
         <!-- Error Alert -->
@@ -2323,7 +2355,21 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
             @send="sendMessage"
             @ask="sendQuickAction"
             @close="minimizeWidget"
-        />
+        >
+            <template #recovery>
+                <WidgetRecoveryPanel
+                    v-if="recoveryKind"
+                    :kind="recoveryKind"
+                    :accent="themeVars['--cm-accent']"
+                    :background="recoveryBackground"
+                    :foreground="themeVars['--cm-text']"
+                    :detail="voiceCallError"
+                    :focus-heading="Boolean(voiceCallError)"
+                    @retry="retryRecovery"
+                    @use-chat="dismissVoiceRecovery"
+                />
+            </template>
+        </AskAiPanel>
 
         <!-- Welcome Message for ASK_ANYTHING Style -->
         <div v-else-if="shouldShowWelcomeMessage" class="welcome-message-section" :class="{ aurora: isAuroraStyle }" :style="chatStyles">
@@ -2340,6 +2386,18 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                     <p class="welcome-subtitle">{{ customization.welcome_subtitle || "I'm here to help you with anything you need. What can I assist you with today?" }}</p>
                 </div>
             </div>
+
+            <WidgetRecoveryPanel
+                    v-if="recoveryKind"
+                    :kind="recoveryKind"
+                    :accent="themeVars['--cm-accent']"
+                    :background="recoveryBackground"
+                    :foreground="themeVars['--cm-text']"
+                    :detail="voiceCallError"
+                    :focus-heading="Boolean(voiceCallError)"
+                    @retry="retryRecovery"
+                    @use-chat="dismissVoiceRecovery"
+                />
 
             <!-- Welcome Input Container -->
             <div class="welcome-input-container">
@@ -2595,8 +2653,12 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                     <div class="header-info">
                         <h3 :style="messageNameStyles">{{ humanAgent.human_agent_name || agentName }}</h3>
                         <div class="status">
-                            <span class="status-indicator online"></span>
-                            <span class="status-text cm-presence">Online · replies instantly</span>
+                            <span v-if="connectionStatus === 'connected' && !reconnectingWidget" class="status-indicator online"></span>
+                            <span v-else class="status-indicator offline"></span>
+                            <span v-if="connectionStatus === 'connected' && !reconnectingWidget" class="status-text cm-presence">Online · replies instantly</span>
+                            <span v-else-if="recoveryKind === 'connecting'" class="status-text">Connecting…</span>
+                            <span v-else-if="connectionStatus === 'failed'" class="status-text">Disconnected</span>
+                            <span v-else class="status-text">Chat available after setup</span>
                         </div>
                     </div>
                 </div>
@@ -2611,6 +2673,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                     :style="messageNameStyles"
                     title="Start voice call"
                     aria-label="Start voice call"
+                    :disabled="connectionStatus !== 'connected'"
                     @click.stop="startVoiceCall"
                 >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2664,6 +2727,18 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                     </div>
                 </div>
             </div>
+
+            <WidgetRecoveryPanel
+                    v-if="recoveryKind"
+                    :kind="recoveryKind"
+                    :accent="themeVars['--cm-accent']"
+                    :background="recoveryBackground"
+                    :foreground="themeVars['--cm-text']"
+                    :detail="voiceCallError"
+                    :focus-heading="Boolean(voiceCallError)"
+                    @retry="retryRecovery"
+                    @use-chat="dismissVoiceRecovery"
+                />
 
             <!-- Loading indicator for history -->
             <div v-if="loadingHistory" class="loading-history">
@@ -3473,7 +3548,9 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
     justify-content: center;
     transition: background 0.15s ease, color 0.15s ease;
 }
-.header-call:hover { background: rgba(127, 127, 127, 0.22); }
+.header-call:hover:not(:disabled) { background: rgba(127, 127, 127, 0.22); }
+.header-call:disabled { cursor: not-allowed; opacity: .55; }
+.status-indicator.offline { background: currentColor; opacity: .45; }
 .chat-container.voice-screen-open {
     /* The normal desktop panel sizes itself from its in-flow chat content.
        Voice replaces that content with an absolute child; percent height then
@@ -3487,12 +3564,6 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
     box-sizing: border-box;
 }
 .chat-container.voice-screen-open > :not(.voice-scene) { display: none !important; }
-.voice-call-error {
-    position: absolute; z-index: 18; inset: 58px 10px auto; padding: 10px;
-    display: flex; gap: 8px; align-items: center; justify-content: space-between;
-    border-radius: 8px; background: #fce4e8; color: #701829; font-size: 13px;
-}
-.voice-call-error button { flex: none; width: 32px; min-height: 32px; cursor: pointer; color: inherit; background: transparent; border: 0; font-size: 20px; }
 
 /* Header Menu Styles */
 /* Matches the minimize chevron exactly — two header actions should read as one
@@ -4683,11 +4754,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
 .chat-container.aurora .loading-history,
 .chat-container.theme-glass .loading-history,
 .chat-container.theme-terminal .loading-history,
-.chat-container.theme-calm .loading-history,
-.chat-container.aurora .connection-status,
-.chat-container.theme-glass .connection-status,
-.chat-container.theme-terminal .connection-status,
-.chat-container.theme-calm .connection-status {
+.chat-container.theme-calm .loading-history {
     background: rgba(13, 14, 20, 0.92) !important;
     color: #F2F3F8;
     border-bottom-color: rgba(255, 255, 255, 0.08);
@@ -4698,66 +4765,6 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
 .chat-container.theme-calm .attach-button {
     background: rgba(255, 255, 255, 0.08) !important;
     color: #F2F3F8 !important;
-}
-
-.connection-status {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    padding: 12px;
-    text-align: center;
-    z-index: 100;
-    background: rgba(255, 255, 255, 0.95);
-    border-bottom: 1px solid var(--border-color);
-}
-
-.connecting-message {
-    color: var(--text-color);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-}
-
-.failed-message {
-    color: var(--error-color);
-}
-
-.reconnect-button {
-    background: none;
-    border: none;
-    color: var(--primary-color);
-    text-decoration: underline;
-    cursor: pointer;
-    padding: 4px 8px;
-    margin-left: 8px;
-}
-
-.reconnect-button:hover {
-    color: var(--primary-dark);
-}
-
-.loading-dots {
-    display: flex;
-    gap: 4px;
-    margin-left: 4px;
-}
-
-.loading-dots .dot {
-    width: 6px;
-    height: 6px;
-    background: currentColor;
-    border-radius: 50%;
-    animation: bounce 1.4s infinite ease-in-out;
-}
-
-.loading-dots .dot:nth-child(1) { animation-delay: -0.32s; }
-.loading-dots .dot:nth-child(2) { animation-delay: -0.16s; }
-
-@keyframes bounce {
-    0%, 80%, 100% { transform: scale(0); }
-    40% { transform: scale(1); }
 }
 
 .message-input input.disabled,

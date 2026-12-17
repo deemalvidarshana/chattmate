@@ -232,6 +232,7 @@ onBeforeUnmount(() => {
           <!-- flow-root so child margins don't collapse out of this box: its measured
                height is what the palette asks the loader to size itself to. -->
           <div ref="contentEl" class="askai__content">
+            <slot name="recovery" />
             <!-- Empty state. A blank panel is the one thing an answer surface must
                  never show: give people something to click. -->
             <template v-if="!hasConversation">

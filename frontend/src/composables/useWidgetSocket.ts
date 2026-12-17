@@ -21,7 +21,7 @@ import { getErrorMessage } from '../types/widget'
 import { widgetEnv } from '../webclient/widget-env'
 import type { Message } from '@/types/chat'
 
-type ConnectionStatus = 'connected' | 'connecting' | 'failed'
+type ConnectionStatus = 'idle' | 'connected' | 'connecting' | 'failed'
 
 export function useWidgetSocket() {
     const messages = ref<Message[]>([])
@@ -30,7 +30,7 @@ export function useWidgetSocket() {
     const showError = ref(false)
     const loadingHistory = ref(false)
     const hasStartedChat = ref(false)
-    const connectionStatus = ref<ConnectionStatus>('connecting')
+    const connectionStatus = ref<ConnectionStatus>('idle')
     const retryCount = ref(0)
     const MAX_RETRIES = 5
     const humanAgent = ref<HumanAgent>({})
@@ -38,6 +38,7 @@ export function useWidgetSocket() {
     const currentSessionId = ref<string>('')
 
     let socket: Socket | null = null
+    let settleConnect: ((connected: boolean) => void) | null = null
     let onTakeoverCallback: ((data: { session_id: string, user_name: string }) => void) | null = null
     let onWorkflowStateCallback: ((data: any) => void) | null = null
     let onWorkflowProceededCallback: ((data: any) => void) | null = null
@@ -88,6 +89,7 @@ export function useWidgetSocket() {
             auth: Object.keys(auth).length > 0 ? auth : undefined
         })
 
+        const activeSocket = socket
         // Set up event listeners
         socket.on('connect', () => {
             connectionStatus.value = 'connected'
@@ -97,19 +99,25 @@ export function useWidgetSocket() {
 
         socket.on('disconnect', () => {
           
-            if (connectionStatus.value === 'connected') {
-                console.log('Socket disconnected, setting connection status to connecting')
-                connectionStatus.value = 'connecting'
+            loading.value = false
+            // Server disconnects do not automatically retry. Do not present a
+            // spinner in this case: offer the manual Reconnect action instead.
+            if (connectionStatus.value === 'connected' || connectionStatus.value === 'connecting') {
+                connectionStatus.value = socket?.active ? 'connecting' : 'failed'
             }
         })
 
         socket.on('connect_error', () => {
             retryCount.value++
             console.error('Socket connection failed, attempt:', retryCount.value, 'connection status:', connectionStatus.value)
-            if (retryCount.value >= MAX_RETRIES) {
+            if (!socket?.active || retryCount.value >= MAX_RETRIES) {
                
                 connectionStatus.value = 'failed'
             }
+        })
+
+        socket.io.on('reconnect_failed', () => {
+            if (socket === activeSocket && !activeSocket.connected) connectionStatus.value = 'failed'
         })
 
         socket.on('chat_response', (data) => {
@@ -250,6 +258,8 @@ export function useWidgetSocket() {
             connectionStatus.value = 'connecting'
             retryCount.value = 0
 
+            // Completing a superseded attempt avoids a stale pending promise.
+            settleConnect?.(false)
             // Cleanup existing socket if any
             if (socket) {
                 socket.removeAllListeners()
@@ -257,18 +267,33 @@ export function useWidgetSocket() {
                 socket = null
             }
 
-            socket = initializeSocket('')
-
+            const current = initializeSocket('')
             return new Promise((resolve) => {
-                socket?.on('connect', () => {
-                    resolve(true)
-                })
-
-                socket?.on('connect_error', () => {
-                    if (retryCount.value >= MAX_RETRIES) {
-                        resolve(false)
+                const timer = setTimeout(() => {
+                    if (current === socket && !current.connected) {
+                        connectionStatus.value = 'failed'
+                        current.disconnect()
                     }
-                })
+                    finish(false)
+                }, 20000)
+                const finish = (connected: boolean) => {
+                    clearTimeout(timer)
+                    current.off('connect', onConnect)
+                    current.off('connect_error', onFailure)
+                    current.off('disconnect', onFailure)
+                    current.io.off('reconnect_failed', onFailure)
+                    if (settleConnect === finish) settleConnect = null
+                    resolve(connected)
+                }
+                const onConnect = () => finish(true)
+                const onFailure = () => {
+                    if (connectionStatus.value === 'failed') finish(false)
+                }
+                settleConnect = finish
+                current.once('connect', onConnect)
+                current.on('connect_error', onFailure)
+                current.on('disconnect', onFailure)
+                current.io.on('reconnect_failed', onFailure)
             })
         } catch (error) {
             console.error('Socket initialization failed:', error)
@@ -609,6 +634,7 @@ export function useWidgetSocket() {
     }
 
     const cleanup = () => {
+        settleConnect?.(false)
         if (socket) {
             socket.removeAllListeners()
             socket.disconnect()
