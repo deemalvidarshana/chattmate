@@ -47,6 +47,7 @@ from app.services.voice_grounding import (
     build_voice_greeting_prompt,
     build_voice_system_prompt,
     voice_ringback_seconds,
+    voice_button_allowed,
 )
 from app.core.s3 import get_s3_signed_url
 
@@ -106,9 +107,7 @@ async def _run_voice_call(sid: str, audio_queue: asyncio.Queue) -> None:
         ai_config = AIConfigRepository(db).get_active_config(org_id)
         agent = AgentRepository(db).get_by_id(agent_id)
         voice = (ai_config.settings or {}).get('voice', {}) if ai_config else {}
-        display = ((agent.customization.customization_metadata or {}).get('widget_display', {})
-                   if agent and agent.customization else {})
-        if not agent or not ai_config or not voice.get('enabled') or display.get('show_call_button') is False:
+        if not agent or not ai_config or not voice.get('enabled') or not voice_button_allowed(agent.customization):
             raise ValueError('Voice calling is not enabled')
 
         encrypted_key = voice.get('encrypted_api_key')
@@ -542,7 +541,7 @@ async def handle_widget_chat(sid, data):
             try:
                 agent_repo = AgentRepository(db_temp)
                 agent = agent_repo.get_agent(session['agent_id'])
-                if agent and not agent.allow_attachments:
+                if not agent or not agent.allow_attachments:
                     await sio.emit('error', {
                         'error': 'Attachments are not allowed for this agent',
                         'type': 'validation_error'

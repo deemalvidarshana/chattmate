@@ -40,22 +40,24 @@ from app.repositories.session_to_agent import SessionToAgentRepository
 from app.models.session_to_agent import SessionStatus
 from app.core.config import settings
 from app.core.s3 import get_s3_signed_url
+from app.services.file_upload_service import FileUploadService
 from app.services.voice_grounding import (
     KNOWLEDGE_TOOL_DECLARATION,
     build_voice_greeting_prompt,
     build_voice_system_prompt,
     voice_ringback_seconds,
+    voice_button_allowed as _voice_button_allowed,
 )
 
 router = APIRouter()
 logger = get_logger(__name__)
 
 
-def _voice_button_allowed(customization) -> bool:
-    """Return the per-agent widget choice, defaulting on for existing agents."""
-    metadata = getattr(customization, "customization_metadata", None) or {}
-    display = metadata.get("widget_display", {}) if isinstance(metadata, dict) else {}
-    return not isinstance(display, dict) or display.get("show_call_button") is not False
+def _attachment_mime_types(agent) -> list[str]:
+    """Expose only MIME types the widget upload endpoint will accept."""
+    if not agent.allow_attachments:
+        return []
+    return sorted(FileUploadService.get_allowed_types_for_agent(agent.allowed_attachment_types))
 
 
 def _voice_enabled(db: Session, organization_id, customization=None) -> bool:
@@ -427,6 +429,7 @@ async def get_widget_data(
                 "customization": customization,
                 "workflow": bool(agent.use_workflow and agent.active_workflow_id),
                 "allow_attachments": agent.allow_attachments,
+                "allowed_attachment_mime_types": _attachment_mime_types(agent),
                 "voice_enabled": _voice_enabled(db, widget.organization_id, customization)
             },
             "token": new_token
@@ -464,6 +467,7 @@ async def get_widget_data(
                     "customization": customization,
                     "workflow": bool(agent.use_workflow and agent.active_workflow_id),
                     "allow_attachments": agent.allow_attachments,
+                    "allowed_attachment_mime_types": _attachment_mime_types(agent),
                     "voice_enabled": _voice_enabled(db, widget.organization_id, customization)
                 },
                 "token": new_token
@@ -496,6 +500,7 @@ async def get_widget_data(
             "customization": customization,
             "workflow": bool(agent.use_workflow and agent.active_workflow_id),
             "allow_attachments": agent.allow_attachments,
+            "allowed_attachment_mime_types": _attachment_mime_types(agent),
             "voice_enabled": _voice_enabled(db, widget.organization_id, customization)
         }
     }

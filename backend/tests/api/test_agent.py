@@ -370,6 +370,39 @@ def test_create_agent_customization(
     assert customization["show_ai_disclaimer"] is True
 
 
+@pytest.mark.parametrize(("calls", "uploads"), [(False, True), (True, False)])
+def test_widget_features_and_color_save_together(client, db, test_agent, calls, uploads):
+    payload = {
+        "allow_attachments": uploads,
+        "accent_color": "#1561D9",
+        "customization_metadata": {"widget_display": {"show_call_button": calls}},
+    }
+    response = client.post(f"/api/agents/{test_agent.id}/customization", json=payload)
+    assert response.status_code == 200
+    assert response.json()["allow_attachments"] is uploads
+    assert response.json()["accent_color"] == "#1561D9"
+    assert response.json()["customization_metadata"]["widget_display"]["show_call_button"] is calls
+
+    # An appearance-only save must not flip the independently stored upload switch.
+    response = client.post(
+        f"/api/agents/{test_agent.id}/customization",
+        json={"chat_background_color": "#081A35"},
+    )
+    assert response.status_code == 200
+    assert response.json()["allow_attachments"] is uploads
+    db.expire_all()
+    assert db.get(Agent, test_agent.id).allow_attachments is uploads
+
+
+@pytest.mark.parametrize("payload", [
+    {"allow_attachments": "false"},
+    {"customization_metadata": {"widget_display": {"show_call_button": "false"}}},
+])
+def test_widget_feature_switches_require_json_booleans(client, db, test_agent, payload):
+    response = client.post(f"/api/agents/{test_agent.id}/customization", json=payload)
+    assert response.status_code == 422
+
+
 def test_guardrail_default_is_served_with_the_org_filled_in(client, db, test_user):
     """The dashboard shows this as editable starting text.
 

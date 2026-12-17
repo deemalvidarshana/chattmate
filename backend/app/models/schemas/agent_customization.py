@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
-from pydantic import BaseModel, Field, field_serializer, field_validator
+from pydantic import BaseModel, Field, StrictBool, field_serializer, field_validator
 from typing import Optional, Dict, List
 from typing_extensions import Annotated
 from uuid import UUID
@@ -70,7 +70,7 @@ class WidgetDisplayConfig(BaseModel):
     # Per-agent presentation switch. The organization-level Web Voice setting
     # still controls whether calls are available at all; this only lets a
     # particular widget template hide or show the header action.
-    show_call_button: Optional[bool] = None
+    show_call_button: Optional[StrictBool] = None
     width: Optional[int] = Field(default=None, ge=280, le=800)
     height: Optional[int] = Field(default=None, ge=400, le=900)
     sidebar_width: Optional[int] = Field(default=None, ge=320, le=640)
@@ -136,6 +136,9 @@ class CustomizationBase(BaseModel):
 
 
 class CustomizationCreate(CustomizationBase):
+    # Stored on Agent in the same save transaction as the theme.
+    allow_attachments: Optional[StrictBool] = None
+
     # Enforce length caps on write only, so the UI can't submit values the widget
     # can't display. Reads (CustomizationResponse) intentionally stay unconstrained.
     welcome_title: Optional[str] = Field(default=None, max_length=100)
@@ -174,3 +177,7 @@ class CustomizationResponse(CustomizationBase):
 
     class Config:
         from_attributes = True
+
+
+class CustomizationSaveResponse(CustomizationResponse):
+    allow_attachments: bool

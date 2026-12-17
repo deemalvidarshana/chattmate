@@ -30,6 +30,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     (e: 'cancel'): void
+    (e: 'settings-saved', customization: AgentCustomization, allowAttachments?: boolean): void
     (e: 'preview', customization: AgentCustomization & { showBubblePreview?: boolean; showInitiationPreview?: boolean }): void
     (e: 'chat-style-changed', oldStyle: ChatStyle, newStyle: ChatStyle): void
 }>()
@@ -227,6 +228,10 @@ const activeDisplayMode = computed(() => widgetDisplay.value.mode ?? 'floating')
 const isSidebarMode = computed(() =>
     activeDisplayMode.value === 'sidebar-left' || activeDisplayMode.value === 'sidebar-right')
 const showCallButton = computed(() => widgetDisplay.value.show_call_button !== false)
+const allowAttachments = ref(props.agent.allow_attachments ?? false)
+watch(() => props.agent.allow_attachments, (enabled) => {
+    allowAttachments.value = enabled ?? false
+})
 
 // Reassigns metadata wholesale (never mutates in place) so the deep watcher and
 // save round-trip always see a fresh object; unset values are removed entirely,
@@ -285,16 +290,19 @@ const handleSave = async () => {
     saveMessage.value = null
     
     try {
-        const updatedCustomization = await agentService.updateCustomization(
+        const { allow_attachments, ...updatedCustomization } = await agentService.updateCustomization(
             props.agent.id,
             customization.value,
+            allowAttachments.value !== Boolean(props.agent.allow_attachments) ? allowAttachments.value : undefined,
         )
+        if (typeof allow_attachments === 'boolean') allowAttachments.value = allow_attachments
         
         // Update local customization with the response
         customization.value = updatedCustomization
         
         // Emit preview to update the preview panel
         emit('preview', updatedCustomization)
+        emit('settings-saved', updatedCustomization, allow_attachments)
         
         // Show success message
         saveMessage.value = { type: 'success', text: 'Customization saved successfully!' }
@@ -667,16 +675,31 @@ const isSectionExpanded = (sectionId: string) => {
                     </span>
                 </label>
 
+            </div>
+
+            <div class="form-section">
+                <h3 class="section-heading">Widget features</h3>
+                <p class="section-subtext">Control what visitors can do in this widget. Click Save Changes to apply.</p>
                 <label class="citations-toggle">
                     <input
                         type="checkbox"
+                        role="switch"
+                        aria-label="Voice calls"
                         :checked="showCallButton"
                         @change="setDisplay('show_call_button', ($event.target as HTMLInputElement).checked)"
                     >
                     <span class="citations-toggle-track"><span class="citations-toggle-thumb"></span></span>
                     <span class="citations-toggle-text">
-                        <span class="citations-toggle-title">Show voice call button</span>
-                        <span class="citations-toggle-desc">Displays the phone icon in this widget's header. Web Voice must also be enabled in AI Configuration.</span>
+                        <span class="citations-toggle-title">Voice calls</span>
+                        <span class="citations-toggle-desc">Let visitors call this agent. Web Voice must also be enabled in AI Configuration.</span>
+                    </span>
+                </label>
+                <label class="citations-toggle">
+                    <input type="checkbox" role="switch" aria-label="File uploads" v-model="allowAttachments">
+                    <span class="citations-toggle-track"><span class="citations-toggle-thumb"></span></span>
+                    <span class="citations-toggle-text">
+                        <span class="citations-toggle-title">File uploads</span>
+                        <span class="citations-toggle-desc">Let visitors attach permitted files. To change permitted file types, use Advanced.</span>
                     </span>
                 </label>
             </div>
@@ -773,7 +796,8 @@ const isSectionExpanded = (sectionId: string) => {
 
             <!-- Brand color + Typography Section -->
             <div class="form-section">
-                <h3 class="section-heading">Brand color</h3>
+                <h3 class="section-heading">Widget colors</h3>
+                <p class="section-subtext">Set the accent, background, text, and launcher colors for this agent.</p>
                 <div class="accent-row">
                     <button
                         v-for="swatch in accentSwatchColors"
@@ -782,11 +806,13 @@ const isSectionExpanded = (sectionId: string) => {
                         class="accent-swatch"
                         :class="{ 'active': customization.accent_color?.toUpperCase() === swatch }"
                         :title="swatch"
+                        :aria-label="'Accent ' + swatch"
+                        :aria-pressed="customization.accent_color?.toUpperCase() === swatch"
                         :style="{ background: swatch, boxShadow: customization.accent_color?.toUpperCase() === swatch ? '0 0 0 2px ' + swatch : 'none' }"
                         @click="customization.accent_color = swatch"
                     ></button>
                     <label class="accent-custom" title="Custom color">
-                        <input type="color" v-model="customization.accent_color">
+                        <input type="color" aria-label="Custom accent color" v-model="customization.accent_color">
                         <span class="accent-custom-icon">+</span>
                     </label>
                     <span class="accent-hex">{{ customization.accent_color }}</span>
@@ -808,7 +834,7 @@ const isSectionExpanded = (sectionId: string) => {
                         </span>
                     </label>
                     <label class="aux-color">
-                        <span class="aux-color-label">Chat bubble</span>
+                        <span class="aux-color-label">Launcher</span>
                         <span class="aux-color-input">
                             <input type="color" v-model="customization.chat_bubble_color"
                                 @input="emit('preview', { ...customization, showBubblePreview: true })"

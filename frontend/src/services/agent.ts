@@ -78,19 +78,24 @@ export const agentService = {
   async updateCustomization(
     agentId: string,
     customization: AgentCustomization,
-  ): Promise<AgentCustomization> {
+    allowAttachments?: boolean,
+  ): Promise<AgentCustomization & { allow_attachments?: boolean }> {
     // Check if we're in a Shopify context
     const urlParams = new URLSearchParams(window.location.search)
     const hasShopParam = urlParams.has('shop') || urlParams.has('host')
     
     const endpoint = hasShopParam ? `/agent/${agentId}/customization/shopify` : `/agent/${agentId}/customization`
-    const response = await api.post(endpoint, customization)
+    const response = await api.post(endpoint, allowAttachments === undefined
+      ? customization
+      : { ...customization, allow_attachments: allowAttachments })
+    const { allow_attachments, ...savedCustomization } = response.data
 
     // Update agent customization in local storage
     const agents = agentStorage.getAgents()
     const agent = agents.find((a) => a.id === agentId)
     if (agent) {
-      agent.customization = response.data
+      agent.customization = savedCustomization
+      if (typeof allow_attachments === 'boolean') agent.allow_attachments = allow_attachments
       agentStorage.updateAgent(agent)
 
       // Update active agent if it's the same one
@@ -100,7 +105,7 @@ export const agentService = {
       }
     }
 
-    return response.data
+    return { ...savedCustomization, allow_attachments }
   },
 
   async uploadAgentPhoto(agentId: string, file: File): Promise<AgentCustomization> {

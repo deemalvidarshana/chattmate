@@ -645,25 +645,11 @@ const handleAdvancedTabUpdate = async (updatedAgent: AgentWithCustomization) => 
     }
 }
 
-// Handle customization save
-const handleCustomizationSave = (updatedAgent: AgentWithCustomization) => {
-    // Update the agent data to trigger reactivity
-    Object.assign(agentData.value, updatedAgent)
-    
-    // Update storage to keep data in sync
-    agentStorage.updateAgent(updatedAgent)
-    
-    // Update preview customization with all properties including chat_style
-    if (updatedAgent.customization) {
-        previewCustomization.value = {
-            ...updatedAgent.customization,
-            chat_style: updatedAgent.customization.chat_style ?? 'CHATBOT',
-            widget_position: updatedAgent.customization.widget_position
-        }
-    }
-    
-    // Switch back to general tab
-    switchTab('general')
+// Keep both Configure tabs in sync without leaving Customization.
+const handleWidgetSettingsSaved = (customization: AgentCustomization, allowAttachments?: boolean) => {
+    agentData.value.customization = customization
+    if (allowAttachments !== undefined) agentData.value.allow_attachments = allowAttachments
+    agentStorage.updateAgent(agentData.value)
 }
 
 // Handle save header changes
@@ -1232,7 +1218,7 @@ onMounted(async () => {
                                     <AgentCustomizationView
                                         :agent="agentData"
                                         @preview="handlePreview"
-                                        @save="handleCustomizationSave"
+                                        @settings-saved="handleWidgetSettingsSaved"
                                         @cancel="() => switchTab('agent')"
                                         @chat-style-changed="handleChatStyleChange"
                                     />

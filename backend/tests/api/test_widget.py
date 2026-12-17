@@ -157,8 +157,13 @@ def test_widget_ui_injects_app_config(client: TestClient, test_widget: Widget):
     assert response.text.index("window.APP_CONFIG") < response.text.index("assets/widget.js")
 
 
-def test_get_widget_data(client: TestClient, test_widget: Widget):
+@pytest.mark.parametrize("uploads", [False, True])
+def test_get_widget_data(client: TestClient, db, test_widget: Widget, uploads):
     """Test getting widget data with conversation token"""
+    agent = db.get(Agent, test_widget.agent_id)
+    agent.allow_attachments = uploads
+    agent.allowed_attachment_types = ["documents"]
+    db.commit()
     # First get the widget UI to get the initial token
     ui_response = client.get(f"/api/v1/widgets/{test_widget.id}/data")
     assert ui_response.status_code == 200
@@ -181,6 +186,8 @@ def test_get_widget_data(client: TestClient, test_widget: Widget):
     assert data["id"] == str(test_widget.id)
     assert data["organization_id"] == str(test_widget.organization_id)
     assert data["agent"]["id"] == str(test_widget.agent_id)
+    assert data["agent"]["allow_attachments"] is uploads
+    assert data["agent"]["allowed_attachment_mime_types"] == (["application/pdf"] if uploads else [])
     assert "human_agent" in data  # Verify human_agent info is present
     assert "token" in data  # Verify new token is present in response
 

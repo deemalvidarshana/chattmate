@@ -40,6 +40,13 @@ VOICE_RINGBACK_MIN_SECONDS = 4.2
 VOICE_RINGBACK_MAX_SECONDS = 12.0
 
 
+def voice_button_allowed(customization) -> bool:
+    """Read the per-agent widget switch; legacy agents still default to on."""
+    metadata = getattr(customization, "customization_metadata", None) or {}
+    display = metadata.get("widget_display", {}) if isinstance(metadata, dict) else {}
+    return not isinstance(display, dict) or display.get("show_call_button") is not False
+
+
 def voice_ringback_seconds() -> float:
     return secrets.SystemRandom().uniform(
         VOICE_RINGBACK_MIN_SECONDS,

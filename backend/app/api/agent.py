@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session
 from app.models.agent import Agent, AgentCustomization
 from app.models.organization import Organization
 from app.agents.guardrail_policy import DEFAULT_GUARDRAIL_PROMPT
-from app.models.schemas.agent_customization import CustomizationCreate, CustomizationResponse
+from app.models.schemas.agent_customization import CustomizationCreate, CustomizationResponse, CustomizationSaveResponse
 import aiofiles
 from uuid import uuid4
 from PIL import Image
@@ -453,8 +453,8 @@ async def get_organization_agents(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/{agent_id}/customization/shopify", response_model=CustomizationResponse)
-@router.post("/{agent_id}/customization", response_model=CustomizationResponse)
+@router.post("/{agent_id}/customization/shopify", response_model=CustomizationSaveResponse)
+@router.post("/{agent_id}/customization", response_model=CustomizationSaveResponse)
 async def create_agent_customization(
     agent_id: UUID,
     customization_data: CustomizationCreate,
@@ -472,6 +472,12 @@ async def create_agent_customization(
         # Verify organization access
         verify_agent_access(agent, auth_info)
 
+        # One tenant-scoped transaction for widget settings and appearance.
+        changes = customization_data.model_dump(exclude_unset=True, exclude={"id", "agent_id"})
+        allow_attachments = changes.pop("allow_attachments", None)
+        if allow_attachments is not None:
+            agent.allow_attachments = allow_attachments
+
         # Get existing customization or create new one
         db_customization = db.query(AgentCustomization).filter(
             AgentCustomization.agent_id == agent_id
@@ -479,14 +485,13 @@ async def create_agent_customization(
 
         if db_customization:
             # Update existing customization
-            for field, value in customization_data.model_dump(exclude_unset=True).items():
-                if field != 'id':  # Don't update the ID
-                    setattr(db_customization, field, value)
+            for field, value in changes.items():
+                setattr(db_customization, field, value)
         else:
             # Create new customization
             db_customization = AgentCustomization(
                 agent_id=agent_id,
-                **customization_data.model_dump(exclude={'id'})
+                **changes
             )
             db.add(db_customization)
 
@@ -496,7 +501,10 @@ async def create_agent_customization(
         # photo_url is signed by CustomizationResponse on serialization. Assigning
         # it here would leave the refreshed instance dirty and persist the
         # signature on the next flush.
-        return db_customization
+        saved = CustomizationResponse.model_validate(db_customization)
+        return CustomizationSaveResponse(
+            **saved.__dict__, allow_attachments=bool(agent.allow_attachments)
+        )
 
     except HTTPException as e:
         # Re-raise HTTP exceptions

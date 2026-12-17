@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
-from pydantic import BaseModel, field_serializer
+from pydantic import BaseModel, Field, field_serializer
 from typing import List, Optional
 from uuid import UUID
 
@@ -69,6 +69,7 @@ class AgentResponse(BaseModel):
     customization: Optional[AgentCustomizationResponse] = None
     workflow: bool = False
     allow_attachments: bool = False
+    allowed_attachment_mime_types: List[str] = Field(default_factory=list)
     voice_enabled: bool = False
 
 
