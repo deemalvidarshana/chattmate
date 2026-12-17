@@ -334,6 +334,75 @@ class TestHandleWidgetChat:
                     mock_workflow_chat_service.return_value.handle_workflow_chat.assert_called_once()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled,handoff", [(True, False), (True, True), (False, False), (False, True)])
+async def test_widget_attachment_setting_is_enforced_when_sending(
+    enabled, handoff, mock_sio, monkeypatch, tmp_path, test_widget, test_session,
+    test_customer, test_ai_config, test_user, db,
+):
+    from types import SimpleNamespace
+    from app.api import widget_chat
+    from app.models import FileAttachment
+
+    # Real local upload + database persistence; only transport/auth and AI are isolated.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(widget_chat.settings, "S3_FILE_STORAGE", False)
+    monkeypatch.setattr(widget_chat, "sio", mock_sio)
+    monkeypatch.setattr(widget_chat, "get_db", lambda: iter([db]))
+    monkeypatch.setattr(widget_chat, "notify_new_chat", AsyncMock())
+    agent = db.get(Agent, test_widget.agent_id)
+    agent.allow_attachments = enabled
+    agent.allowed_attachment_types = ["text"]
+    if handoff:
+        test_session.user_id = test_user.id
+    db.commit()
+    widget_id = str(test_widget.id)
+    org_id = str(test_widget.organization_id)
+    customer_id = str(test_customer.id)
+    session_id = str(test_session.session_id)
+    socket_ai_config = SimpleNamespace(
+        encrypted_api_key=test_ai_config.encrypted_api_key,
+        model_name=test_ai_config.model_name, model_type=test_ai_config.model_type,
+    )
+    mock_sio.get_session.return_value = {
+        "widget_id": widget_id, "org_id": org_id, "customer_id": customer_id,
+        "session_id": session_id, "agent_id": str(agent.id), "ai_config": socket_ai_config,
+    }
+    monkeypatch.setattr(widget_chat, "authenticate_socket_conversation_token",
+                        AsyncMock(return_value=(widget_id, org_id, customer_id, "fixture-token")))
+    mock_ai = MagicMock()
+    mock_ai.agent.session_id = session_id
+    mock_ai.get_response = AsyncMock(return_value=widget_chat.ChatResponse(
+        message="Fixture answer", transfer_to_human=False, end_chat=False, request_rating=False, create_ticket=False,
+    ))
+    mock_ai.safe_cleanup_mcp_tools = AsyncMock()
+    monkeypatch.setattr(widget_chat.ChatAgent, "create_async", AsyncMock(return_value=mock_ai))
+    monkeypatch.setattr(widget_chat, "prepare_agent_media", AsyncMock(return_value=(None, "Fixture file")))
+
+    await widget_chat.handle_widget_chat("upload-fixture", {
+        "message": "",
+        "files": [{"filename": "fixture.txt", "content_type": "text/plain", "content": "SGVsbG8=", "size": 5}],
+    })
+
+    stored = db.query(FileAttachment).all()
+    if enabled:
+        assert len(stored) == 1
+        assert stored[0].filename == "fixture.txt"
+        assert (tmp_path / stored[0].file_url.lstrip("/")).read_bytes() == b"Hello"
+        if handoff:
+            assert any(call.args[0] == "chat_reply" for call in mock_sio.emit.await_args_list)
+            mock_ai.get_response.assert_not_awaited()
+        else:
+            mock_ai.get_response.assert_awaited_once()
+    else:
+        assert stored == []
+        assert not (tmp_path / "uploads").exists()
+        assert any(
+            call.args[0] == "error" and call.args[1]["error"] == "Attachments are not allowed for this agent"
+            for call in mock_sio.emit.await_args_list
+        )
+
+
 class TestGetWidgetChatHistory:
     """Test the get_widget_chat_history function"""
     

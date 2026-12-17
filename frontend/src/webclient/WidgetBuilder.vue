@@ -22,6 +22,8 @@ import {
 import { renderMarkdown } from './markdown'
 import voiceProcessorSource from './voice-audio-processor.js?raw'
 import AskAiPanel from './AskAiPanel.vue'
+import WidgetAttachmentPicker from './WidgetAttachmentPicker.vue'
+import WidgetAttachmentQueue from './WidgetAttachmentQueue.vue'
 import VoiceCallScreen from './VoiceCallScreen.vue'
 import ScalemiqFooterMark from '../components/common/ScalemiqFooterMark.vue'
 import WidgetRecoveryPanel, { type WidgetRecoveryKind } from './WidgetRecoveryPanel.vue'
@@ -183,7 +185,7 @@ const setupNativeEventListeners = () => {
     const selectors = [
         '.widget-container input[type="text"]',
         '.chat-container input[type="text"]',
-        '.message-input input',
+        '.message-input input[type="text"]',
         '.welcome-message-field',
         '.ask-anything-field',
         'input[placeholder*="message"]',
@@ -381,12 +383,6 @@ const {
     photoUrl,
     shadowStyle
 } = useWidgetStyles(customization)
-
-// File input ref - must be defined before useWidgetFiles
-const fileInputRef = ref<HTMLInputElement | null>(null)
-const photoInputRef = ref<HTMLInputElement | null>(null)
-const attachmentToggleRef = ref<HTMLButtonElement | null>(null)
-const attachmentChoicesOpen = ref(false)
 
 // File handling functionality
 const {
@@ -895,6 +891,42 @@ const handleKeyPress = (event: KeyboardEvent) => {
     }
 }
 
+function applyAttachmentPolicy(agent: { allow_attachments?: unknown; allowed_attachment_mime_types?: unknown } | undefined) {
+    if (typeof agent?.allow_attachments !== 'boolean') return
+    allowAttachments.value = agent.allow_attachments
+    const mimeTypes = agent.allowed_attachment_mime_types
+    allowedAttachmentMimeTypes.value = Array.isArray(mimeTypes)
+        ? mimeTypes.filter((type): type is string => typeof type === 'string')
+        : null
+}
+
+let attachmentPolicyRefresh: AbortController | undefined
+let attachmentPolicyRead = 0
+async function refreshSavedAttachmentPolicy() {
+    const policyToken = token.value
+    if (!widgetId.value || !policyToken || !hasConversationToken.value) return
+    attachmentPolicyRefresh?.abort()
+    const read = ++attachmentPolicyRead
+    const request = new AbortController()
+    attachmentPolicyRefresh = request
+    const timeout = setTimeout(() => request.abort(), 5000)
+    try {
+        const response = await fetch(new URL(`${widgetEnv.API_URL}/widgets/${widgetId.value}`), {
+            headers: { Accept: 'application/json', Authorization: `Bearer ${policyToken}` },
+            cache: 'no-store', signal: request.signal,
+        })
+        if (!response.ok) return
+        const data = await response.json()
+        if (read === attachmentPolicyRead && token.value === policyToken) applyAttachmentPolicy(data.agent)
+    } catch {
+        // Keep an otherwise healthy socket online; the server still enforces the policy.
+    } finally {
+        clearTimeout(timeout)
+        if (attachmentPolicyRefresh === request) attachmentPolicyRefresh = undefined
+    }
+}
+onUnmounted(() => attachmentPolicyRefresh?.abort())
+
 // Update the checkAuthorization function
 const checkAuthorization = async () => {
     let requestDeadline: ReturnType<typeof setTimeout> | undefined
@@ -922,7 +954,8 @@ const checkAuthorization = async () => {
 
         const request = new AbortController()
         requestDeadline = setTimeout(() => request.abort(), 12000)
-        const response = await fetch(url, { headers, signal: request.signal })
+        const attachmentRead = ++attachmentPolicyRead
+        const response = await fetch(url, { headers, cache: 'no-store', signal: request.signal })
 
         if (response.status === 401) {
             // Check the error detail to determine the type of 401
@@ -998,14 +1031,7 @@ const checkAuthorization = async () => {
             humanAgent.value = data.human_agent
         }
 
-        // Set allow_attachments flag from agent data
-        if (data.agent?.allow_attachments !== undefined) {
-            allowAttachments.value = data.agent.allow_attachments
-        }
-        const configuredMimeTypes = data.agent?.allowed_attachment_mime_types
-        allowedAttachmentMimeTypes.value = Array.isArray(configuredMimeTypes)
-            ? configuredMimeTypes.filter((type) => typeof type === 'string')
-            : null
+        if (attachmentRead === attachmentPolicyRead) applyAttachmentPolicy(data.agent)
         voiceEnabled.value = Boolean(data.agent?.voice_enabled)
 
         // Update workflow status in initial data if received from backend
@@ -1104,7 +1130,7 @@ const handleReconnect = async () => {
 const focusChatInput = () => {
     void nextTick(() => {
         document.querySelector<HTMLInputElement>(
-            '.message-input input:enabled, .cm-email-gate-input:enabled, .askai__input:enabled, .welcome-message-field:enabled'
+            '.message-input input[type="text"]:enabled, .cm-email-gate-input:enabled, .askai__input:enabled, .welcome-message-field:enabled'
         )?.focus({ preventScroll: true })
     })
 }
@@ -1609,18 +1635,6 @@ const allowedPickerValues = (values: string[]) => values.filter(type =>
 const photoTypes = computed(() => allowedPickerValues(widgetPhotoTypes).join(','))
 const acceptTypes = computed(() => allowedPickerValues([...widgetPhotoTypes, ...widgetDocumentTypes]).join(','))
 
-const closeAttachmentChoices = (restoreFocus = false) => {
-    attachmentChoicesOpen.value = false
-    if (restoreFocus) attachmentToggleRef.value?.focus()
-}
-
-const chooseAttachment = (photoOnly: boolean) => {
-    if (!canUploadMore.value || !isMessageInputEnabled.value || isUploading.value) return
-    closeAttachmentChoices(true)
-    const input = photoOnly ? photoInputRef.value : fileInputRef.value
-    input?.click()
-}
-
 const stageAttachmentInput = async (handler: (event: any) => Promise<void>, event: Event) => {
     if (!canUploadMore.value || !isMessageInputEnabled.value || isUploading.value) return
     isUploading.value = true
@@ -1635,7 +1649,6 @@ onUnmounted(clearAttachments)
 
 watch([allowAttachments, allowedAttachmentMimeTypes], ([enabled, mimeTypes], [wasEnabled, previousTypes]) => {
     if (!enabled || (wasEnabled && mimeTypes?.join(',') !== previousTypes?.join(','))) {
-        closeAttachmentChoices()
         clearAttachments()
     }
 })
@@ -1727,7 +1740,7 @@ const initializeWidget = async () => {
 // which would race that gap and be dropped.
 // (The handler bodies run on later macrotasks, so refs declared further down —
 // parentDisplay — are initialized by the time they're touched.)
-window.addEventListener('message', (event) => {
+function handleParentWidgetMessage(event: MessageEvent) {
     // Only the embedding page (the loader, or the dashboard preview) may drive the
     // widget; hostile sibling frames can reach this window via top.frames[i].
     if (event.source !== window.parent) return
@@ -1743,7 +1756,9 @@ window.addEventListener('message', (event) => {
         // The loader reports open/closed. Without this the Ask AI palette would
         // autofocus its input while the widget is still hidden — the iframe is
         // created eagerly on page load, so focus would leave the host page.
+        const wasVisible = hostVisible.value
         hostVisible.value = !!event.data.open
+        if (!wasVisible && hostVisible.value) void refreshSavedAttachmentPolicy()
         if (!hostVisible.value && voiceCallActive.value) endVoiceCall()
     }
     if (event.data.type === 'WIDGET_DISPLAY') {
@@ -1761,12 +1776,13 @@ window.addEventListener('message', (event) => {
         newMessage.value = event.data.text.slice(0, 2000)
         nextTick(() => {
             const input = document.querySelector<HTMLInputElement>(
-                '.message-input input, .welcome-message-field'
+                '.message-input input[type="text"], .welcome-message-field'
             )
             input?.focus()
         })
     }
-})
+}
+window.addEventListener('message', handleParentWidgetMessage)
 
 // Setup event listeners and callbacks
 const setupEventListeners = () => {
@@ -1942,11 +1958,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
     endVoiceCall()
-    window.removeEventListener('message', (event) => {
-        if (event.data.type === 'SCROLL_TO_BOTTOM') {
-            scrollToBottom()
-        }
-    })
+    window.removeEventListener('message', handleParentWidgetMessage)
 
     // Remove header menu click listener
     document.removeEventListener('click', closeHeaderMenu)
@@ -2216,10 +2228,8 @@ const isAskAiSurface = computed(() => {
     if (isAskAnythingStyle.value) return true
     const searchBarTrigger = resolvedDisplay.value?.mode === 'ask-ai'
         || resolvedDisplay.value?.mode === 'search-bar'
-    // For the other chat styles the search bar alone promotes the palette — but not
-    // when the agent accepts file uploads: the palette has no attach control, and
-    // silently removing an enabled feature is worse than an odd-looking trigger.
-    return searchBarTrigger && !allowAttachments.value
+    // The palette and chat now offer the same attachment picker.
+    return searchBarTrigger
 })
 
 // Workflow screens and the email gate still win — they gate the conversation, and
@@ -2346,6 +2356,10 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
             :can-start-new-chat="canStartNewChat"
             :starting-new-chat="startingNewChat"
             :new-chat-armed="newChatArmed"
+            :has-attachments="allowAttachments && uploadedAttachments.length > 0"
+            :preparing-attachments="isUploading"
+            @paste-files="stageAttachmentInput(handlePaste, $event)"
+            @drop-files="stageAttachmentInput(handleDrop, $event)"
             @new-chat="requestNewChat"
             @cancel-new-chat="disarmNewChat"
             :citation-label="citationLabel"
@@ -2357,6 +2371,20 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
             @ask="sendQuickAction"
             @close="minimizeWidget"
         >
+            <template #attachment-action>
+                <WidgetAttachmentPicker
+                        v-if="allowAttachments" menu-below :accept="acceptTypes" :photos="photoTypes"
+                        :disabled="!canUploadMore || !isMessageInputEnabled || isUploading"
+                        @select="stageAttachmentInput(handleFileSelect, $event)"
+                    />
+            </template>
+            <template #attachment-queue>
+                <WidgetAttachmentQueue
+                    v-if="allowAttachments && uploadedAttachments.length"
+                    :files="uploadedAttachments" :is-image="isImage" :get-preview-url="getPreviewUrl"
+                    :format-file-size="formatFileSize" @preview="openPreview" @remove="removeAttachment"
+                />
+            </template>
             <template #recovery>
                 <WidgetRecoveryPanel
                     v-if="recoveryKind"
@@ -2415,7 +2443,17 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                         class="welcome-email-input"
                     >
                 </div>
+                <WidgetAttachmentQueue
+                    v-if="allowAttachments && uploadedAttachments.length"
+                    :files="uploadedAttachments" :is-image="isImage" :get-preview-url="getPreviewUrl"
+                    :format-file-size="formatFileSize" @preview="openPreview" @remove="removeAttachment"
+                />
                 <div class="welcome-message-input">
+                    <WidgetAttachmentPicker
+                        v-if="allowAttachments" :accept="acceptTypes" :photos="photoTypes"
+                        :disabled="!canUploadMore || !isMessageInputEnabled || isUploading"
+                        @select="stageAttachmentInput(handleFileSelect, $event)"
+                    />
                     <input
                         v-model="newMessage"
                         type="text"
@@ -2423,6 +2461,9 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                         @keypress="handleKeyPress"
                         @input="handleInputSync"
                         @change="handleInputSync"
+                        @paste="stageAttachmentInput(handlePaste, $event)"
+                        @drop.prevent="stageAttachmentInput(handleDrop, $event)"
+                        @dragover.prevent
                         :disabled="!isMessageInputEnabled"
                         :class="{ 'disabled': !isMessageInputEnabled }"
                         class="welcome-message-field"
@@ -2432,7 +2473,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                         :class="{ 'aurora-send': isAuroraStyle }"
                         :style="userBubbleStyles"
                         @click="sendMessage"
-                        :disabled="!newMessage.trim() || !isMessageInputEnabled"
+                        :disabled="(!newMessage.trim() && !uploadedAttachments.length) || !isMessageInputEnabled || isUploading"
                     >
                         <svg v-if="isAuroraStyle" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <path d="M12 19V5M12 5L5 12M12 5L19 12" stroke="currentColor" stroke-width="2"
@@ -3225,55 +3266,11 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
 
             <!-- Chat Input Section (hidden during the email gate and workflow end) -->
             <div v-if="!shouldShowNewConversationOption && !showEmailGate" class="chat-input" :class="{ 'ask-anything-input': isAskAnythingStyle }">
-                <input v-if="allowAttachments" ref="fileInputRef" type="file" :accept="acceptTypes"
-                    multiple hidden @change="stageAttachmentInput(handleFileSelect, $event)" />
-                <input v-if="allowAttachments && photoTypes" ref="photoInputRef" type="file" :accept="photoTypes"
-                    multiple hidden @change="stageAttachmentInput(handleFileSelect, $event)" />
-
-                <!-- File previews -->
-                <div v-if="allowAttachments && uploadedAttachments.length > 0" class="file-previews-widget" aria-label="Files ready to send">
-                    <div
-                        v-for="(file, index) in uploadedAttachments"
-                        :key="index"
-                        class="file-preview-widget"
-                    >
-                        <div class="file-preview-content-widget" style="cursor: pointer;">
-                            <img
-                                v-if="isImage(file.type)"
-                                :src="getPreviewUrl(file)"
-                                :alt="file.filename"
-                                class="file-preview-image-widget"
-                                @click.stop="openPreview(file)"
-                                style="cursor: pointer;"
-                            />
-                            <div v-else class="file-preview-icon-widget" @click.stop="openPreview(file)" style="cursor: pointer;">
-                                <svg
-                                    width="20"
-                                    height="20"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                >
-                                    <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
-                                    <polyline points="13 2 13 9 20 9"></polyline>
-                                </svg>
-                            </div>
-                        </div>
-                        <div class="file-preview-info-widget">
-                            <div class="file-preview-name-widget">{{ file.filename }}</div>
-                            <div class="file-preview-size-widget">{{ formatFileSize(file.size) }}</div>
-                        </div>
-                        <button
-                            type="button"
-                            class="file-preview-remove-widget"
-                            @click="removeAttachment(index)"
-                            :aria-label="'Remove ' + file.filename"
-                        >
-                            ×
-                        </button>
-                    </div>
-                </div>
+                <WidgetAttachmentQueue
+                    v-if="allowAttachments && uploadedAttachments.length"
+                    :files="uploadedAttachments" :is-image="isImage" :get-preview-url="getPreviewUrl"
+                    :format-file-size="formatFileSize" @preview="openPreview" @remove="removeAttachment"
+                />
 
                 <!-- Upload progress indicator -->
                 <div v-if="isUploading" class="upload-progress-widget">
@@ -3282,23 +3279,11 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                 </div>
 
                 <div class="message-input">
-                    <div v-if="allowAttachments" class="cm-attach-slot" @keydown.esc.stop="closeAttachmentChoices(true)"
-                        @focusout="!$event.currentTarget.contains($event.relatedTarget) && closeAttachmentChoices()">
-                        <button ref="attachmentToggleRef" type="button" class="cm-attach-toggle"
-                            aria-label="Add attachment" :aria-expanded="attachmentChoicesOpen"
-                            :disabled="!canUploadMore || !isMessageInputEnabled || isUploading"
-                            @click="attachmentChoicesOpen = !attachmentChoicesOpen">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-                        </button>
-                        <div v-if="attachmentChoicesOpen" class="cm-attach-choices" aria-label="Attachment options">
-                            <button type="button" @click="chooseAttachment(false)">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10zM13 3v7h7M8 15h8"/></svg>Attach file
-                            </button>
-                            <button v-if="photoTypes" type="button" @click="chooseAttachment(true)">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>Choose photo
-                            </button>
-                        </div>
-                    </div>
+                    <WidgetAttachmentPicker
+                        v-if="allowAttachments" :accept="acceptTypes" :photos="photoTypes"
+                        :disabled="!canUploadMore || !isMessageInputEnabled || isUploading"
+                        @select="stageAttachmentInput(handleFileSelect, $event)"
+                    />
                     <input
                         v-model="newMessage"
                         type="text"
@@ -3906,7 +3891,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
 /* Inputs derive fill/border/placeholder from the inherited panel text color, so they
    stay clearly legible on both light (Legacy/Playful) and dark (Glass/Terminal/Calm) themes. */
 .email-input input,
-.message-input input {
+.message-input input[type="text"] {
     width: 100%;
     box-sizing: border-box;
     padding: var(--space-sm) var(--space-md);
@@ -3927,7 +3912,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
 }
 
 .email-input input:focus,
-.message-input input:focus {
+.message-input input[type="text"]:focus {
     border-color: var(--cm-accent, #C9F24E);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--cm-accent, #C9F24E) 22%, transparent);
 }
@@ -3945,7 +3930,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
     gap: var(--space-sm);
 }
 
-.message-input input:disabled {
+.message-input input[type="text"]:disabled {
     background-color: rgba(0, 0, 0, 0.05);
     cursor: not-allowed;
 }
@@ -4775,14 +4760,14 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
     color: #F2F3F8 !important;
 }
 
-.message-input input.disabled,
+.message-input input[type="text"].disabled,
 .email-input input.disabled {
     background-color: rgba(0, 0, 0, 0.05) !important;
     cursor: not-allowed;
     color: var(--text-muted);
 }
 
-.message-input input.disabled::placeholder,
+.message-input input[type="text"].disabled::placeholder,
 .email-input input.disabled::placeholder {
     color: var(--text-muted);
 }
@@ -6648,225 +6633,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
   font-size: 12px;
 }
 
-/* The attachment picker sits above the composer, like the approved mockup. */
-.cm-attach-slot { position: relative; flex: 0 0 auto; }
-.cm-attach-toggle, .cm-attach-choices button {
-    display: flex; align-items: center; gap: 10px; cursor: pointer;
-    color: var(--cm-text, #f1f5ff); background: transparent;
-}
-.cm-attach-toggle {
-    justify-content: center; width: 44px; min-height: 44px; padding: 0;
-    border: 1px solid var(--cm-border, #274777); border-radius: 12px;
-    background: var(--cm-agent-bg, #142649);
-}
-.cm-attach-toggle:disabled { opacity: .45; cursor: not-allowed; }
-.cm-attach-toggle:focus-visible, .cm-attach-choices button:focus-visible {
-    outline: 2px solid var(--cm-accent, #4485ff); outline-offset: 2px;
-}
-.cm-attach-choices {
-    position: absolute; z-index: 5; inset-inline-start: 0; bottom: calc(100% + 9px);
-    width: max-content; max-width: min(70vw, 210px); padding: 5px;
-    color: var(--cm-text, #f1f5ff); background: var(--cm-card, #0d1d37);
-    border: 1px solid var(--cm-border, #274777); border-radius: 12px;
-    box-shadow: 0 8px 25px #0004;
-}
-.cm-attach-choices button {
-    width: 100%; min-height: 44px; border: 0; border-radius: 8px;
-    padding: 7px 10px; font: inherit; white-space: nowrap; text-align: start;
-}
-.cm-attach-choices button:hover { background: var(--cm-agent-bg, #142649); }
-.cm-attach-slot svg { width: 18px; height: 18px; flex: 0 0 auto;
-    fill: none; stroke: currentColor; stroke-width: 1.8;
-    stroke-linecap: round; stroke-linejoin: round;
-}
 .message-input > input { min-width: 0; }
-
-/* File upload styles for widget */
-.file-previews-widget {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 12px;
-  background: linear-gradient(135deg, rgba(243, 70, 17, 0.03) 0%, rgba(243, 70, 17, 0.01) 100%);
-  border-radius: 12px;
-  margin-bottom: 10px;
-  border: 1px dashed rgba(243, 70, 17, 0.2);
-  animation: fadeIn 0.3s ease-in-out;
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Modern File Preview Cards */
-.file-preview-widget {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  background: linear-gradient(135deg, #ffffff 0%, #fafbfc 100%);
-  border: 2px solid #e5e7eb;
-  border-radius: 14px;
-  font-size: 13px;
-  position: relative;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow:
-    0 2px 4px rgba(0, 0, 0, 0.04),
-    0 1px 2px rgba(0, 0, 0, 0.02);
-  max-width: 100%;
-  overflow: hidden;
-}
-
-.file-preview-widget::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 4px;
-  height: 100%;
-  background: linear-gradient(180deg,
-    #818cf8 0%,
-    #a78bfa 50%,
-    #c084fc 100%);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.file-preview-widget:hover {
-  box-shadow:
-    0 8px 16px rgba(124, 58, 237, 0.12),
-    0 4px 8px rgba(124, 58, 237, 0.08);
-  transform: translateY(-2px);
-  border-color: #c4b5fd;
-}
-
-.file-preview-widget:hover::before {
-  opacity: 1;
-}
-
-.file-preview-content-widget {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #f0f4ff 0%, #e9d5ff 100%);
-  flex-shrink: 0;
-  overflow: hidden;
-  position: relative;
-  box-shadow:
-    0 2px 8px rgba(124, 58, 237, 0.1),
-    inset 0 1px 2px rgba(255, 255, 255, 0.5);
-}
-
-.file-preview-content-widget::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(135deg,
-    rgba(255, 255, 255, 0.4) 0%,
-    transparent 100%);
-  pointer-events: none;
-}
-
-.file-preview-image-widget {
-  width: 48px;
-  height: 48px;
-  object-fit: cover;
-  border-radius: 10px;
-  position: relative;
-  z-index: 1;
-  transition: transform 0.3s ease;
-}
-
-.file-preview-widget:hover .file-preview-image-widget {
-  transform: scale(1.05);
-}
-
-.file-preview-icon-widget {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #7c3aed;
-  position: relative;
-  z-index: 1;
-  transition: transform 0.3s ease;
-}
-
-.file-preview-widget:hover .file-preview-icon-widget {
-  transform: scale(1.1) rotate(-5deg);
-}
-
-.file-preview-info-widget {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  flex: 1;
-}
-
-.file-preview-name-widget {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 600;
-  color: #1f2937;
-  font-size: 13px;
-  line-height: 1.4;
-  letter-spacing: -0.01em;
-}
-
-.file-preview-size-widget {
-  font-size: 11px;
-  color: #9ca3af;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-}
-
-.file-preview-remove-widget {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
-  border: 1.5px solid #fca5a5;
-  border-radius: 8px;
-  color: #dc2626;
-  cursor: pointer;
-  font-size: 20px;
-  font-weight: bold;
-  padding: 0;
-  flex-shrink: 0;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  line-height: 1;
-  box-shadow: 0 2px 4px rgba(220, 38, 38, 0.1);
-}
-
-.file-preview-remove-widget:hover {
-  background: linear-gradient(135deg, #fca5a5 0%, #f87171 100%);
-  border-color: #ef4444;
-  color: white;
-  transform: scale(1.1) rotate(90deg);
-  box-shadow: 0 4px 8px rgba(220, 38, 38, 0.25);
-}
-
-.file-preview-remove-widget:active {
-  transform: scale(1) rotate(90deg);
-  box-shadow: 0 2px 4px rgba(220, 38, 38, 0.2);
-}
 
 /* Modern Attach Button Styling */
 .attach-button {
@@ -6997,7 +6764,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
   padding: 8px 12px;
 }
 
-.message-input input {
+.message-input input[type="text"] {
   flex: 1;
   padding: var(--space-sm) var(--space-md);
   /* Accent-tinted border so it matches the theme (this duplicate rule otherwise wins
@@ -7009,13 +6776,13 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
   transition: all 0.2s ease;
 }
 
-.message-input input:focus {
+.message-input input[type="text"]:focus {
   outline: none;
   border-color: var(--cm-accent, #C9F24E);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--cm-accent, #C9F24E) 22%, transparent);
 }
 
-.message-input input:disabled {
+.message-input input[type="text"]:disabled {
   background-color: rgba(0, 0, 0, 0.05);
   cursor: not-allowed;
 }

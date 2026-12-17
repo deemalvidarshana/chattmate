@@ -39,6 +39,8 @@ const props = defineProps<{
     welcomeSubtitle?: string
     placeholder: string
     inputEnabled: boolean
+    hasAttachments?: boolean
+    preparingAttachments?: boolean
     loading: boolean
     showCitations: boolean
     disclaimer?: string
@@ -61,6 +63,8 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: 'update:draft', value: string): void
     (e: 'send'): void
+    (e: 'pasteFiles', event: ClipboardEvent): void
+    (e: 'dropFiles', event: DragEvent): void
     (e: 'ask', question: string): void
     (e: 'close'): void
     (e: 'newChat'): void
@@ -90,7 +94,7 @@ const onInput = (event: Event) => {
 }
 
 const submit = () => {
-    if (!props.inputEnabled || !props.draft.trim()) return
+    if (!props.inputEnabled || props.preparingAttachments || (!props.draft.trim() && !props.hasAttachments)) return
     emit('send')
 }
 
@@ -204,7 +208,19 @@ onBeforeUnmount(() => {
                 spellcheck="false"
                 @input="onInput"
                 @keydown.enter.prevent="submit"
+                @paste="emit('pasteFiles', $event)"
+                @drop.prevent="emit('dropFiles', $event)"
+                @dragover.prevent
             >
+            <slot name="attachment-action" />
+            <button v-if="hasAttachments" type="button" class="askai__send-file"
+                :disabled="!inputEnabled || preparingAttachments" aria-label="Send attachment" title="Send attachment"
+                @click="submit">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
+                    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 19V5M5 12l7-7 7 7"/>
+                </svg>
+            </button>
             <button
                 v-if="canStartNewChat"
                 type="button"
@@ -233,6 +249,8 @@ onBeforeUnmount(() => {
                height is what the palette asks the loader to size itself to. -->
           <div ref="contentEl" class="askai__content">
             <slot name="recovery" />
+            <p v-if="preparingAttachments" class="askai__attachment-status" role="status">Preparing attachments...</p>
+            <slot name="attachment-queue" />
             <!-- Empty state. A blank panel is the one thing an answer surface must
                  never show: give people something to click. -->
             <template v-if="!hasConversation">
@@ -329,6 +347,21 @@ onBeforeUnmount(() => {
     border-bottom: 1px solid var(--cm-border);
     flex-shrink: 0;
 }
+
+.askai__send-file {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 38px;
+    min-height: 38px;
+    border: 0;
+    border-radius: var(--cm-field-radius, 10px);
+    color: var(--cm-on-accent);
+    background: var(--cm-accent);
+    cursor: pointer;
+}
+.askai__send-file:disabled { opacity: .5; cursor: not-allowed; }
+.askai__attachment-status { color: var(--cm-muted); font-size: 12px; }
 
 .askai__bar-icon {
     color: var(--cm-accent);

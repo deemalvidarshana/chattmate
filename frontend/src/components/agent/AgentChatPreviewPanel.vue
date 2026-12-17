@@ -15,6 +15,7 @@ limitations under the License.
 -->
 
 <script setup lang="ts">
+import WidgetAttachmentPicker from '@/webclient/WidgetAttachmentPicker.vue'
 import { computed, onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
 import type { AgentCustomization } from '@/types/agent'
 import { resolveUploadUrl } from '@/config/api'
@@ -30,6 +31,7 @@ import { AI_DISCLAIMER_TEXT, shouldShowAiDisclaimer } from '@/utils/aiDisclaimer
 
 const props = defineProps<{
     isActive: boolean
+    fileUploadsEnabled?: boolean
     customization: AgentCustomization & { showBubblePreview?: boolean; showInitiationPreview?: boolean }
     agentType: string
     agentName: string
@@ -583,6 +585,7 @@ const handleInitiationClick = () => {
             <!-- ASK_ANYTHING Input directly in welcome section -->
             <div class="welcome-input-container">
                 <div class="welcome-message-input">
+                    <WidgetAttachmentPicker v-if="fileUploadsEnabled" preview />
                     <input
                         v-model="currentInput"
                         type="text"
@@ -691,6 +694,7 @@ const handleInitiationClick = () => {
             <div class="chat-input" :class="{ 'ask-anything-input': isAskAnythingStyle }" :style="agentBubbleStyles">
                 <!-- Email gate is intentionally omitted in the preview -->
                 <div class="message-input">
+                    <WidgetAttachmentPicker v-if="fileUploadsEnabled" preview />
                     <input 
                         v-model="currentInput" 
                         type="text" 

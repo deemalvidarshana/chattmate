@@ -151,6 +151,7 @@ const activeTab = ref(props.agent.use_workflow ? 'workflow-builder' : 'agent') /
 const isEditingHeader = ref(false)
 const editDisplayName = ref(agentData.value.display_name || agentData.value.name)
 const editIsActive = ref(agentData.value.is_active)
+const previewFileUploads = ref(Boolean(props.agent.allow_attachments))
 const previewCustomization = ref<AgentCustomization>({
     id: agentData.value.customization?.id ?? 0,
     agent_id: agentData.value.id,
@@ -1194,6 +1195,7 @@ onMounted(async () => {
                                     <AgentCustomizationView
                                         :agent="agentData"
                                         @preview="handlePreview"
+                                        @preview-file-uploads="previewFileUploads = $event"
                                         @settings-saved="handleWidgetSettingsSaved"
                                         @cancel="() => switchTab('agent')"
                                         @chat-style-changed="handleChatStyleChange"
@@ -1203,6 +1205,7 @@ onMounted(async () => {
                                     <AgentChatPreviewPanel
                                         :is-active="agentData.is_active"
                                         :customization="previewCustomization"
+                                        :file-uploads-enabled="previewFileUploads"
                                         :agent-type="agentData.agent_type"
                                         :agent-name="agentData.display_name || agentData.name"
                                         :orb-seed="agentData.name"

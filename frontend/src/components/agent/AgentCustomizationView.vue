@@ -30,6 +30,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     (e: 'cancel'): void
+    (e: 'preview-file-uploads', enabled: boolean): void
     (e: 'settings-saved', customization: AgentCustomization, allowAttachments?: boolean): void
     (e: 'preview', customization: AgentCustomization & { showBubblePreview?: boolean; showInitiationPreview?: boolean }): void
     (e: 'chat-style-changed', oldStyle: ChatStyle, newStyle: ChatStyle): void
@@ -229,6 +230,7 @@ const isSidebarMode = computed(() =>
     activeDisplayMode.value === 'sidebar-left' || activeDisplayMode.value === 'sidebar-right')
 const showCallButton = computed(() => widgetDisplay.value.show_call_button !== false)
 const allowAttachments = ref(props.agent.allow_attachments ?? false)
+watch(allowAttachments, (enabled) => emit('preview-file-uploads', enabled), { immediate: true })
 watch(() => props.agent.allow_attachments, (enabled) => {
     allowAttachments.value = enabled ?? false
 })
