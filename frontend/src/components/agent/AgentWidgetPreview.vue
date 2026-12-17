@@ -44,7 +44,7 @@ watch(() => props.src, start)
       :key="attempt"
       :src="src"
       title="Widget Preview"
-      allow="clipboard-write"
+      allow="clipboard-write; microphone; autoplay"
       :class="{ pending: phase !== 'ready' }"
       :aria-hidden="phase !== 'ready'"
     />

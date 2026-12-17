@@ -1417,6 +1417,8 @@ window.chattermateConfig;
     let initiationMessageElement = null
 
     function toggleChat() {
+      // Accidental backdrop, launcher or host close actions must not hide an active call.
+      if (isOpen && container.classList.contains('chattermate-voice-fullscreen')) return
       isOpen = !isOpen
       container.classList.toggle('active')
       if (!isOpen) container.classList.remove('chattermate-voice-fullscreen')
@@ -1606,10 +1608,9 @@ window.chattermateConfig;
 
             iframe = document.createElement('iframe')
             iframe.className = 'chattermate-iframe'
-            // Explicitly delegate microphone access to the embedded widget.
-            // Without this, browsers can reject getUserMedia inside srcdoc and
-            // the call button appears to do nothing on customer websites.
-            iframe.setAttribute('allow', 'microphone')
+            // Delegate the two permissions the embedded voice call needs.
+            // Browser permission and user-gesture requirements still apply.
+            iframe.setAttribute('allow', 'microphone; autoplay')
             iframe.srcdoc = html;
             iframe.addEventListener('load', function () {
               iframeReady = true
@@ -1748,6 +1749,10 @@ window.chattermateConfig;
     controller = {
       isOpen: function () { return isOpen },
       toggle: toggleChat,
+      setVoiceFullscreen: function (active) {
+        container.classList.toggle('chattermate-voice-fullscreen', active)
+        if (active && !isOpen) toggleChat()
+      },
       open: function (opts) {
         if (!isOpen) toggleChat()
         if (opts && opts.message) prefillMessage(opts.message)
@@ -1844,9 +1849,7 @@ window.chattermateConfig;
     }
     if (event.data.type === 'WIDGET_VOICE_FULLSCREEN') {
       if (typeof event.data.active !== 'boolean') return
-      const container = document.getElementById(config.containerId)
-      const active = event.data.active && container?.classList.contains('active')
-      container?.classList.toggle('chattermate-voice-fullscreen', !!active)
+      withController(function () { controller.setVoiceFullscreen(event.data.active) })
       return
     }
     // Header chevron inside the widget asks to minimize.
