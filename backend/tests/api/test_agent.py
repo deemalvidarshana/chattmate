@@ -370,6 +370,18 @@ def test_create_agent_customization(
     assert customization["show_ai_disclaimer"] is True
 
 
+def test_widget_settings_only_create_preserves_customization_defaults(client, db, test_agent):
+    assert test_agent.customization is None
+    response = client.post(
+        f"/api/agents/{test_agent.id}/customization",
+        json={"allow_attachments": True},
+    )
+    assert response.status_code == 200
+    assert response.json()["allow_attachments"] is True
+    assert response.json()["accent_color"] == CustomizationCreate().accent_color
+    assert response.json()["chat_background_color"] == CustomizationCreate().chat_background_color
+
+
 @pytest.mark.parametrize(("calls", "uploads"), [(False, True), (True, False)])
 def test_widget_features_and_color_save_together(client, db, test_agent, calls, uploads):
     payload = {

@@ -489,9 +489,10 @@ async def create_agent_customization(
                 setattr(db_customization, field, value)
         else:
             # Create new customization
+            # Use the schema's defaults for a fresh row, as before.
             db_customization = AgentCustomization(
                 agent_id=agent_id,
-                **changes
+                **customization_data.model_dump(exclude={"id", "agent_id", "allow_attachments"}),
             )
             db.add(db_customization)
 
