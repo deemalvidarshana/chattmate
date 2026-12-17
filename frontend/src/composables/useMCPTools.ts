@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { ref, reactive } from 'vue'
+import { computed, ref, reactive } from 'vue'
 import { mcpService } from '@/services/mcp'
 import type { MCPTool, MCPToolCreate, MCPToolUpdate, MCPToolTestResult, MCPTransportType } from '@/types/mcp'
 import { toast } from 'vue-sonner'
@@ -26,10 +26,20 @@ export function useMCPTools(agentId: string) {
   const isLoading = ref(false)
   const isLoadingAvailable = ref(false)
   const error = ref<string | null>(null)
+  const availableError = ref<string | null>(null)
+  const createError = ref<string | null>(null)
+  const isCreating = ref(false)
+  const linkingToolId = ref<number | null>(null)
+  const pendingCreatedTool = ref<MCPTool | null>(null)
+
+  const requestError = (err: unknown, fallback: string): string => {
+    const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+    return typeof detail === 'string' && detail ? detail : fallback
+  }
   const showCreateModal = ref(false)
   const showLinkModal = ref(false)
-  const showDeleteConfirm = ref(false)
-  const deleteTargetId = ref<number | null>(null)
+  const showUnlinkConfirm = ref(false)
+  const unlinkTargetId = ref<number | null>(null)
 
   // Form state for creating MCP tools
   const createForm = reactive<MCPToolCreate>({
@@ -45,6 +55,13 @@ export function useMCPTools(agentId: string) {
     timeout: 30,
     sse_read_timeout: 60,
     terminate_on_close: true
+  })
+
+  const canCreate = computed(() => {
+    if (pendingCreatedTool.value) return true
+    return Boolean(createForm.name.trim() && (createForm.transport_type === 'stdio'
+      ? createForm.command?.trim()
+      : createForm.url?.trim()))
   })
 
   // Transport type options
@@ -83,7 +100,7 @@ export function useMCPTools(agentId: string) {
       const response = await mcpService.getAgentMCPTools(agentId)
       agentMCPTools.value = response.mcp_tools
     } catch (err: any) {
-      error.value = err.response?.data?.detail || 'Failed to fetch MCP tools'
+      error.value = requestError(err, 'Failed to fetch MCP tools')
       console.error('Error fetching agent MCP tools:', err)
     } finally {
       isLoading.value = false
@@ -92,51 +109,60 @@ export function useMCPTools(agentId: string) {
 
   // Fetch available MCP tools for linking
   const fetchAvailableMCPTools = async () => {
+    if (isLoadingAvailable.value) return
     isLoadingAvailable.value = true
+    availableError.value = null
+    availableMCPTools.value = []
     
     try {
       const tools = await mcpService.getOrganizationMCPTools(true)
       availableMCPTools.value = tools
     } catch (err: any) {
-      console.error('Error fetching available MCP tools:', err)
-      toast.error('Failed to fetch available MCP tools')
+      availableError.value = requestError(err, 'Failed to load available MCP tools.')
     } finally {
       isLoadingAvailable.value = false
     }
   }
 
-  // Create a new MCP tool
+  // Preserve a tool already saved to the workspace if its separate agent link fails.
   const createMCPTool = async () => {
+    if (isCreating.value || !canCreate.value) return
+    isCreating.value = true
+    createError.value = null
+
     try {
-      const newTool = await mcpService.createMCPTool(createForm)
-      
-      // Add to agent immediately
-      await mcpService.addMCPToolToAgent(newTool.id, agentId)
-      
-      // Refresh agent tools
+      const tool = pendingCreatedTool.value ?? await mcpService.createMCPTool({
+        ...createForm,
+        name: createForm.name.trim()
+      })
+      pendingCreatedTool.value = tool
+      await mcpService.addMCPToolToAgent(tool.id, agentId)
+
       await fetchAgentMCPTools()
-      
-      // Reset form and close modal
       resetCreateForm()
       showCreateModal.value = false
-      
       toast.success('MCP tool created and linked successfully')
-    } catch (err: any) {
-      const errorMessage = err.response?.data?.detail || 'Failed to create MCP tool'
-      toast.error(errorMessage)
-      throw err
+    } catch (err: unknown) {
+      createError.value = pendingCreatedTool.value
+        ? 'The tool was saved to your workspace but was not linked. ' +
+          requestError(err, 'Try linking it again.')
+        : requestError(err, 'Failed to create MCP tool. Check the tool details and try again.')
+    } finally {
+      isCreating.value = false
     }
   }
 
-  // Link existing MCP tool to agent
   const linkMCPTool = async (toolId: number) => {
+    if (linkingToolId.value !== null || isToolLinked(toolId)) return
+    linkingToolId.value = toolId
     try {
       await mcpService.addMCPToolToAgent(toolId, agentId)
       await fetchAgentMCPTools()
       toast.success('MCP tool linked successfully')
-    } catch (err: any) {
-      const errorMessage = err.response?.data?.detail || 'Failed to link MCP tool'
-      toast.error(errorMessage)
+    } catch (err: unknown) {
+      toast.error(requestError(err, 'Failed to link MCP tool'))
+    } finally {
+      linkingToolId.value = null
     }
   }
 
@@ -146,25 +172,18 @@ export function useMCPTools(agentId: string) {
       await mcpService.removeMCPToolFromAgent(toolId, agentId)
       await fetchAgentMCPTools()
       toast.success('MCP tool unlinked successfully')
+      return true
     } catch (err: any) {
       const errorMessage = err.response?.data?.detail || 'Failed to unlink MCP tool'
       toast.error(errorMessage)
+      return false
     }
   }
 
-  // Delete MCP tool
-  const deleteMCPTool = async () => {
-    if (!deleteTargetId.value) return
-    
-    try {
-      await mcpService.deleteMCPTool(deleteTargetId.value)
-      await fetchAgentMCPTools()
-      cancelDelete()
-      toast.success('MCP tool deleted successfully')
-    } catch (err: any) {
-      const errorMessage = err.response?.data?.detail || 'Failed to delete MCP tool'
-      toast.error(errorMessage)
-    }
+  // Unlink from this agent only
+  const unlinkConfirmedTool = async () => {
+    if (unlinkTargetId.value === null) return
+    if (await unlinkMCPTool(unlinkTargetId.value)) cancelUnlink()
   }
 
   // Connection test results, per tool id. A tool that saves fine can still be
@@ -195,6 +214,8 @@ export function useMCPTools(agentId: string) {
 
   // Reset create form
   const resetCreateForm = () => {
+    pendingCreatedTool.value = null
+    createError.value = null
     Object.assign(createForm, {
       name: '',
       description: '',
@@ -211,16 +232,16 @@ export function useMCPTools(agentId: string) {
     })
   }
 
-  // Confirm delete
-  const confirmDelete = (toolId: number) => {
-    deleteTargetId.value = toolId
-    showDeleteConfirm.value = true
+  // Confirm unlink
+  const confirmUnlink = (toolId: number) => {
+    unlinkTargetId.value = toolId
+    showUnlinkConfirm.value = true
   }
 
-  // Cancel delete
-  const cancelDelete = () => {
-    deleteTargetId.value = null
-    showDeleteConfirm.value = false
+  // Cancel unlink
+  const cancelUnlink = () => {
+    unlinkTargetId.value = null
+    showUnlinkConfirm.value = false
   }
 
   // Add argument to args array
@@ -297,9 +318,15 @@ export function useMCPTools(agentId: string) {
     isLoading,
     isLoadingAvailable,
     error,
+    availableError,
+    createError,
+    isCreating,
+    linkingToolId,
+    pendingCreatedTool,
+    canCreate,
     showCreateModal,
     showLinkModal,
-    showDeleteConfirm,
+    showUnlinkConfirm,
     createForm,
     transportTypes,
     mcpPresets,
@@ -310,14 +337,14 @@ export function useMCPTools(agentId: string) {
     createMCPTool,
     linkMCPTool,
     unlinkMCPTool,
-    deleteMCPTool,
+    unlinkConfirmedTool,
     testMCPTool,
     testResults,
     testingToolId,
     applyPreset,
     resetCreateForm,
-    confirmDelete,
-    cancelDelete,
+    confirmUnlink,
+    cancelUnlink,
     addArg,
     removeArg,
     addEnvVar,

@@ -29,9 +29,15 @@ const {
   isLoading,
   isLoadingAvailable,
   error,
+  availableError,
+  createError,
+  isCreating,
+  linkingToolId,
+  pendingCreatedTool,
+  canCreate,
   showCreateModal,
   showLinkModal,
-  showDeleteConfirm,
+  showUnlinkConfirm,
   createForm,
   transportTypes,
   mcpPresets,
@@ -40,14 +46,14 @@ const {
   createMCPTool,
   linkMCPTool,
   unlinkMCPTool,
-  deleteMCPTool,
+  unlinkConfirmedTool,
   testMCPTool,
   testResults,
   testingToolId,
   applyPreset,
   resetCreateForm,
-  confirmDelete,
-  cancelDelete,
+  confirmUnlink,
+  cancelUnlink,
   addArg,
   removeArg,
   addEnvVar,
@@ -99,12 +105,8 @@ const openLinkModal = () => {
   showLinkModal.value = true
 }
 
-const handleCreateTool = async () => {
-  try {
-    await createMCPTool()
-  } catch (error) {
-    console.error('Error creating MCP tool:', error)
-  }
+const closeCreateModal = () => {
+  if (!isCreating.value) showCreateModal.value = false
 }
 
 onMounted(() => {
@@ -154,7 +156,8 @@ onMounted(() => {
         <line x1="15" y1="9" x2="9" y2="15"/>
         <line x1="9" y1="9" x2="15" y2="15"/>
       </svg>
-      <p>{{ error }}</p>
+      <p role="alert">{{ error }}</p>
+      <button type="button" class="secondary-button" @click="fetchAgentMCPTools">Try again</button>
     </div>
 
     <!-- MCP Tools Grid -->
@@ -202,8 +205,8 @@ onMounted(() => {
               >
                 {{ testingToolId === tool.id ? 'Testing…' : 'Test' }}
               </button>
-              <button class="remove-button" @click="confirmDelete(tool.id)" title="Remove tool">
-                Remove
+              <button class="remove-button" @click="confirmUnlink(tool.id)" title="Unlink from this agent">
+                Unlink
               </button>
             </div>
           </div>
@@ -225,14 +228,15 @@ onMounted(() => {
     </div>
 
     <!-- Create MCP Tool Modal -->
-    <div v-if="showCreateModal" class="modal-overlay" @click.self="showCreateModal = false">
+    <div v-if="showCreateModal" class="modal-overlay" @click.self="closeCreateModal">
       <div class="modal-content large">
         <div class="modal-header">
           <h3>Create MCP tool</h3>
-          <button class="close-button" @click="showCreateModal = false">✕</button>
+          <button class="close-button" @click="closeCreateModal" :disabled="isCreating">✕</button>
         </div>
 
-        <div class="modal-body">
+        <p v-if="createError" class="error-inline" role="alert">{{ createError }}</p>
+        <fieldset class="modal-body" :disabled="isCreating || pendingCreatedTool !== null" style="border: 0; padding: 0; margin: 0; min-width: 0">
           <!-- Presets -->
           <div class="form-section">
             <h4>Quick start presets</h4>
@@ -436,19 +440,19 @@ onMounted(() => {
               </div>
             </div>
           </div>
-        </div>
+        </fieldset>
 
         <div class="modal-footer">
-          <button type="button" class="secondary-button" @click="showCreateModal = false">
+          <button type="button" class="secondary-button" @click="closeCreateModal" :disabled="isCreating">
             Cancel
           </button>
           <button 
             type="button" 
             class="primary-button" 
-            @click="handleCreateTool"
-            :disabled="!createForm.name.trim()"
+            @click="createMCPTool"
+            :disabled="isCreating || !canCreate"
           >
-            Create Tool
+            {{ isCreating ? 'Saving...' : pendingCreatedTool ? 'Retry link' : 'Create Tool' }}
           </button>
         </div>
       </div>
@@ -468,7 +472,12 @@ onMounted(() => {
             <p>Loading available tools...</p>
           </div>
 
-          <div v-else-if="!availableMCPTools.length" class="empty-state modal-empty">
+          <div v-else-if="availableError" class="error-state">
+              <p role="alert">{{ availableError }}</p>
+              <button type="button" class="secondary-button" @click="fetchAvailableMCPTools">Try again</button>
+            </div>
+
+            <div v-else-if="!availableMCPTools.length" class="empty-state modal-empty">
             <p>No tools available to link. Create a new tool first.</p>
           </div>
 
@@ -497,13 +506,14 @@ onMounted(() => {
                 <button 
                   v-if="!isToolLinked(tool.id)"
                   class="link-button"
+                  :disabled="linkingToolId !== null"
                   @click="linkMCPTool(tool.id)"
                 >
                   <svg class="button-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
                     <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                   </svg>
-                  Link
+                  {{ linkingToolId === tool.id ? 'Linking…' : 'Link' }}
                 </button>
                 <button 
                   v-else
@@ -523,24 +533,24 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- Delete Confirmation Modal -->
-    <div v-if="showDeleteConfirm" class="modal-overlay" @click.self="cancelDelete">
+    <!-- Unlink Confirmation Modal -->
+    <div v-if="showUnlinkConfirm" class="modal-overlay" @click.self="cancelUnlink">
       <div class="modal-content small">
         <div class="modal-header">
-          <h3>Confirm Deletion</h3>
-          <button class="close-button" @click="cancelDelete">✕</button>
+          <h3>Unlink MCP tool?</h3>
+          <button class="close-button" @click="cancelUnlink">✕</button>
         </div>
         
         <div class="modal-body">
-          <p class="confirm-text">Are you sure you want to remove this MCP tool from the agent? This action cannot be undone.</p>
+          <p class="confirm-text">This tool will be disconnected from this agent. It will still be available to link from your workspace.</p>
         </div>
         
         <div class="modal-footer">
-          <button type="button" class="secondary-button" @click="cancelDelete">
+          <button type="button" class="secondary-button" @click="cancelUnlink">
             Cancel
           </button>
-          <button type="button" class="danger-button" @click="deleteMCPTool">
-            Remove Tool
+          <button type="button" class="danger-button" @click="unlinkConfirmedTool">
+            Unlink Tool
           </button>
         </div>
       </div>
@@ -653,6 +663,12 @@ onMounted(() => {
   border-top-color: var(--accent-ink);
   animation: spin 1s linear infinite;
   margin-bottom: var(--space-md);
+}
+
+.error-inline {
+  color: var(--c-coral);
+  margin: 0 0 16px;
+  font-size: 14px;
 }
 
 .error-icon {
