@@ -184,6 +184,24 @@ def client(test_user: User) -> TestClient:
     
     return TestClient(app)
 
+def test_invalid_second_pdf_does_not_queue_first_pdf(client, test_organization, db, tmp_path):
+    upload_dir = tmp_path / "uploads"
+    with patch('app.api.knowledge.TEMP_DIR', str(upload_dir)), \
+         patch('app.core.config.settings.S3_FILE_STORAGE', False):
+        response = client.post(
+            "/api/v1/knowledge/upload/pdf",
+            files=[
+                ("files", ("good.pdf", io.BytesIO(b"%PDF-1.4 fixture"), "application/pdf")),
+                ("files", ("bad.pdf", io.BytesIO(b"Not PDF data"), "application/pdf")),
+            ],
+            data={"org_id": str(test_organization.id)},
+        )
+    assert response.status_code == 400
+    assert "bad.pdf" in response.json()["detail"]
+    assert db.query(KnowledgeQueue).filter_by(organization_id=test_organization.id).count() == 0
+    assert not upload_dir.exists()
+
+
 def test_upload_pdf(client: TestClient, test_organization):
     """Test uploading PDF files"""
     # Create a test PDF file

@@ -168,7 +168,7 @@ export function useKnowledgeExplorer(
   // tree's source-kind glyph.
   const queueKind = (sourceType: string): string => {
     if (sourceType.includes('pdf')) return 'pdf'
-    if (sourceType.includes('site')) return 'sitemap'
+    if (sourceType === 'sitemap') return 'sitemap'
     if (sourceType.includes('web')) return 'web'
     return 'custom'
   }

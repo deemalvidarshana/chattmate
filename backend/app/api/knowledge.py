@@ -40,7 +40,7 @@ from app.services import knowledge_vector_links
 from app.services import usage as usage_service
 from sqlalchemy.orm import Session
 from app.core.s3 import upload_file_to_s3, get_s3_signed_url
-from app.core.file_validation import read_validated, safe_filename, PDF_MAGIC
+from app.core.file_validation import validate_upload, safe_filename, PDF_MAGIC
 from app.repositories.user import UserRepository
 from app.models.notification import Notification, NotificationType
 from app.services.user import send_fcm_notification
@@ -251,16 +251,19 @@ async def upload_pdf_files(
         queue_repo = KnowledgeQueueRepository(db)
         queued_items = []
 
-        # Process each file
+        # Reject any invalid PDF before a different file in the batch is persisted.
+        # Preflight checks size and just the prefix; it does not buffer the batch.
         for file in files:
-            # Validate content-type, size, and magic bytes; returns the bytes.
-            content = await read_validated(
+            await validate_upload(
                 file,
                 max_size=MAX_PDF_SIZE,
                 allowed_content_types=ALLOWED_PDF_TYPES,
                 magic_prefix=PDF_MAGIC,
                 label="PDF",
             )
+
+        for file in files:
+            content = await file.read()
             # Sanitize the filename (strip path components, add a UUID prefix)
             # to prevent path traversal and overwrites.
             stored_name = safe_filename(file.filename)

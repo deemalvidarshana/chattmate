@@ -32,9 +32,11 @@ const emit = defineEmits<{
 }>()
 
 const kind = ref<SourceKind>('website')
-const url = ref('')
+const websiteUrl = ref('')
+const sitemapUrl = ref('')
 const followLinks = ref(true)
 const files = ref<File[]>([])
+const fileError = ref('')
 const title = ref('')
 const content = ref('')
 const dragOver = ref(false)
@@ -50,45 +52,79 @@ const types: { key: SourceKind; title: string; sub: string }[] = [
 const willQueue = computed(() => kind.value !== 'text')
 const submitLabel = computed(() => (kind.value === 'text' ? 'Add page' : 'Add to crawl queue'))
 
+const MAX_PDF_BYTES = 25 * 1024 * 1024
+const MAX_PDF_FILES = 20
+const activeUrl = computed(() => kind.value === 'sitemap' ? sitemapUrl.value : websiteUrl.value)
+const validUrl = computed(() => normalizeUrl(activeUrl.value))
+
 const canSubmit = computed(() => {
   if (props.submitting) return false
-  if (kind.value === 'website' || kind.value === 'sitemap') return url.value.trim().length > 0
-  if (kind.value === 'pdf') return files.value.length > 0
+  if (kind.value === 'website' || kind.value === 'sitemap') return validUrl.value !== null
+  if (kind.value === 'pdf') return files.value.length > 0 && !fileError.value
   return title.value.trim().length > 0 && content.value.trim().length > 0
 })
 
-function normalizeUrl(raw: string): string {
-  const v = raw.trim()
-  // Leave an explicit scheme alone; otherwise assume https.
-  return v.includes('://') ? v : `https://${v}`
+function normalizeUrl(raw: string): string | null {
+  const value = raw.trim()
+  if (!value || /\s/.test(value)) return null
+  try {
+    const url = new URL(value.includes('://') ? value : `https://${value}`)
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return null
+    if (!/^[a-z0-9.-]+$/i.test(url.hostname) || !url.hostname.includes('.')) return null
+    url.hash = ''
+    return url.toString()
+  } catch {
+    return null
+  }
 }
 
 function pickFiles() {
   fileInput.value?.click()
 }
 
-const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+function selectFiles(selected: FileList) {
+  fileError.value = ''
+  const batch = Array.from(selected)
+  if (!batch.length) return
+  files.value = []
+  if (batch.length > MAX_PDF_FILES) {
+    fileError.value = `Choose up to ${MAX_PDF_FILES} PDFs per upload.`
+    return
+  }
+  for (const file of batch) {
+    // Some browsers cannot infer a PDF MIME type. The API still validates its bytes.
+    const hasPdfType = file.type === 'application/pdf'
+    const hasUnknownType = !file.type || file.type === 'application/octet-stream'
+    if (!hasPdfType && !(hasUnknownType && /\.pdf$/i.test(file.name))) {
+      fileError.value = `${file.name}: choose a PDF file.`
+      return
+    }
+    if (file.size === 0 || file.size > MAX_PDF_BYTES) {
+      fileError.value = `${file.name}: PDF files must be non-empty and no larger than 25 MB.`
+      return
+    }
+  }
+  files.value = batch.map((file) => file.type === 'application/pdf' ? file :
+    new File([file], file.name, { type: 'application/pdf', lastModified: file.lastModified }))
+}
 
 function onFilesSelected(event: Event) {
   const input = event.target as HTMLInputElement
-  if (input.files) files.value = Array.from(input.files).filter(isPdf)
+  if (input.files) selectFiles(input.files)
+  input.value = ''
 }
 
 function onDrop(event: DragEvent) {
   dragOver.value = false
-  const dropped = event.dataTransfer?.files
-  if (!dropped) return
-  // Only accept PDFs — the backend upload endpoint validates PDF magic bytes.
-  const pdfs = Array.from(dropped).filter(isPdf)
-  if (pdfs.length) files.value = pdfs
+  if (event.dataTransfer?.files) selectFiles(event.dataTransfer.files)
 }
 
 function submit() {
   if (!canSubmit.value) return
-  if (kind.value === 'website') {
-    emit('submit', { type: 'website', url: normalizeUrl(url.value), followLinks: followLinks.value })
-  } else if (kind.value === 'sitemap') {
-    emit('submit', { type: 'sitemap', url: normalizeUrl(url.value) })
+  if (kind.value === 'website' && validUrl.value) {
+    emit('submit', { type: 'website', url: validUrl.value, followLinks: followLinks.value })
+  } else if (kind.value === 'sitemap' && validUrl.value) {
+    emit('submit', { type: 'sitemap', url: validUrl.value })
   } else if (kind.value === 'pdf') {
     emit('submit', { type: 'pdf', files: files.value })
   } else {
@@ -129,8 +165,9 @@ function submit() {
         <!-- website -->
         <template v-if="kind === 'website'">
           <label class="field-label" for="kb-add-url">PAGE URL</label>
-          <input id="kb-add-url" v-model="url" class="text-input" type="text"
+          <input id="kb-add-url" v-model="websiteUrl" class="text-input" type="text" inputmode="url"
             placeholder="https://docs.yourcompany.com/help" @keyup.enter="submit" />
+          <p v-if="websiteUrl.trim() && !validUrl" class="field-error" role="alert">Enter a valid HTTPS page URL.</p>
           <label class="field-label">CRAWL SCOPE</label>
           <div class="scope">
             <button type="button" class="scope__opt" :class="{ 'scope__opt--active': !followLinks }"
@@ -155,8 +192,9 @@ function submit() {
         <!-- sitemap -->
         <template v-else-if="kind === 'sitemap'">
           <label class="field-label" for="kb-add-sitemap">SITEMAP URL</label>
-          <input id="kb-add-sitemap" v-model="url" class="text-input" type="text"
+          <input id="kb-add-sitemap" v-model="sitemapUrl" class="text-input" type="text" inputmode="url"
             placeholder="https://yourcompany.com/sitemap.xml" @keyup.enter="submit" />
+          <p v-if="sitemapUrl.trim() && !validUrl" class="field-error" role="alert">Enter a valid HTTPS sitemap URL.</p>
           <div class="note note--teal">
             We read the sitemap, then queue every listed page for crawling. Large sitemaps process in batches.
           </div>
@@ -167,17 +205,23 @@ function submit() {
           <div
             class="drop"
             :class="{ 'drop--over': dragOver }"
+            role="button"
+            tabindex="0"
+            aria-label="Choose PDF files"
             @click="pickFiles"
+            @keydown.enter.prevent="pickFiles"
+            @keydown.space.prevent="pickFiles"
             @dragover.prevent="dragOver = true"
             @dragleave.prevent="dragOver = false"
             @drop.prevent="onDrop"
           >
-            <input ref="fileInput" type="file" accept="application/pdf" multiple class="hidden-file"
-              @change="onFilesSelected" />
+            <input ref="fileInput" type="file" accept=".pdf,application/pdf" multiple class="hidden-file"
+              @click.stop @change="onFilesSelected" />
             <span v-if="files.length" class="drop__name">{{ files.map((f) => f.name).join(', ') }}</span>
             <span v-else class="drop__name">Drop a PDF or click to browse</span>
-            <span class="drop__hint">PDF files · up to 25 MB each</span>
+            <span class="drop__hint">Up to 20 PDF files · 25 MB each</span>
           </div>
+          <p v-if="fileError" class="field-error" role="alert">{{ fileError }}</p>
           <div class="note note--coral">
             We extract the text, split it into sections, and index each one. Scanned PDFs are run through OCR.
           </div>
@@ -211,6 +255,12 @@ function submit() {
 </template>
 
 <style scoped>
+.field-error {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+
 .scrim {
   position: fixed;
   inset: 0;

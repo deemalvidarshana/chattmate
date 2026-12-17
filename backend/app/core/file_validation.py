@@ -29,20 +29,15 @@ from fastapi import HTTPException, UploadFile, status
 PDF_MAGIC = b"%PDF-"
 
 
-async def read_validated(
+async def validate_upload(
     file: UploadFile,
     *,
     max_size: int,
     allowed_content_types: Tuple[str, ...],
     magic_prefix: bytes,
     label: str = "file",
-) -> bytes:
-    """Validate an ``UploadFile`` and return its content as bytes.
-
-    Checks the declared content type, the actual byte size, and the leading magic
-    bytes (content type is advisory since clients can lie; the magic-byte check is
-    the real gate). Raises ``HTTPException`` (400/413) on any failure.
-    """
+) -> None:
+    """Validate a spooled upload without reading it into memory; rewind afterward."""
     name = file.filename or label
 
     if file.content_type not in allowed_content_types:
@@ -61,18 +56,34 @@ async def read_validated(
             detail=f"{name}: exceeds the {max_size // 1024 // 1024}MB limit",
         )
 
-    content = await file.read()
-    if not content:
+    if size == 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"{name}: empty file",
         )
-    if not content.startswith(magic_prefix):
+    header = await file.read(len(magic_prefix))
+    await file.seek(0)
+    if header != magic_prefix:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"{name}: not a valid {label}",
         )
-    return content
+
+
+async def read_validated(
+    file: UploadFile,
+    *,
+    max_size: int,
+    allowed_content_types: Tuple[str, ...],
+    magic_prefix: bytes,
+    label: str = "file",
+) -> bytes:
+    """Validate a spooled upload and return its complete data."""
+    await validate_upload(
+        file, max_size=max_size, allowed_content_types=allowed_content_types,
+        magic_prefix=magic_prefix, label=label,
+    )
+    return await file.read()
 
 
 def safe_filename(filename: str) -> str:
