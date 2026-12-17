@@ -22,6 +22,8 @@ import {
 import { renderMarkdown } from './markdown'
 import voiceProcessorSource from './voice-audio-processor.js?raw'
 import AskAiPanel from './AskAiPanel.vue'
+import VoiceCallScreen from './VoiceCallScreen.vue'
+import { createVoiceActivityMeter } from './voice-activity'
 import { resolveOrbStyle } from '../utils/orb'
 import { isEndChatMessage } from '../utils/endChat'
 import { AI_DISCLAIMER_TEXT, shouldShowAiDisclaimer } from '../utils/aiDisclaimer'
@@ -304,10 +306,19 @@ const isApiKeyAuthRequired = ref(false) // Specific error for missing API key co
 const voiceEnabled = ref(false)
 const voiceCallActive = ref(false)
 const voiceCallStatus = ref('Ready to talk')
+const voiceConnected = ref(false)
+const voiceMicMuted = ref(false)
+const voiceSpeakerMuted = ref(false)
+const voiceAudioLevel = ref(0)
+const voiceCallError = ref('')
+const voiceStartButton = ref<HTMLButtonElement | null>(null)
+let voiceActivityMeter: ReturnType<typeof createVoiceActivityMeter> | undefined
+let voiceConnectTimeout: ReturnType<typeof setTimeout> | undefined
 const voiceTranscript = ref('')
 let voiceStream: MediaStream | null = null
 let voiceAudioContext: AudioContext | null = null
 let voicePlaybackGain: GainNode | null = null
+let voicePlaybackBus: GainNode | null = null
 let voiceProcessor: ScriptProcessorNode | null = null
 let voiceWorklet: AudioWorkletNode | null = null
 let voiceSource: MediaStreamAudioSourceNode | null = null
@@ -503,7 +514,7 @@ const playVoiceAudio = async (buffer: ArrayBuffer) => {
     for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 32768
     const source = voiceAudioContext.createBufferSource()
     source.buffer = audio
-    source.connect(voicePlaybackGain || voiceAudioContext.destination)
+    source.connect(voicePlaybackBus || voiceAudioContext.destination)
     voicePlaybackSources.add(source)
     source.onended = () => {
         voicePlaybackSources.delete(source)
@@ -596,8 +607,12 @@ const playAnswerTone = () => {
 }
 
 const endVoiceCall = () => {
+    const wasActive = voiceCallActive.value
     voiceCallGeneration++
+    clearTimeout(voiceConnectTimeout)
     voiceInputReady = false
+    voiceActivityMeter?.stop()
+    voiceActivityMeter = undefined
     stopVoice(voiceHandlers)
     stopRingback()
     clearVoicePlayback()
@@ -610,6 +625,7 @@ const endVoiceCall = () => {
     if (voiceProcessor) voiceProcessor.onaudioprocess = null
     voiceProcessor?.disconnect()
     voiceSource?.disconnect()
+    voicePlaybackBus?.disconnect()
     voicePlaybackGain?.disconnect()
     voiceStream?.getTracks().forEach((track) => track.stop())
     voiceAudioContext?.close()
@@ -617,20 +633,42 @@ const endVoiceCall = () => {
     voiceSource = null
     voiceStream = null
     voiceAudioContext = null
+    voicePlaybackBus = null
     voicePlaybackGain = null
     playbackCursor = 0
     voiceInputReady = false
+    voiceConnected.value = false
+    voiceMicMuted.value = false
+    voiceSpeakerMuted.value = false
     voiceCallActive.value = false
     voiceCallStatus.value = 'Ready to talk'
+    if (wasActive) {
+        window.parent.postMessage({ type: 'WIDGET_VOICE_FULLSCREEN', active: false }, '*')
+        nextTick(() => voiceStartButton.value?.focus({ preventScroll: true }))
+    }
+}
+
+const toggleVoiceMic = () => {
+    voiceMicMuted.value = !voiceMicMuted.value
+    voiceStream?.getAudioTracks().forEach((track) => { track.enabled = !voiceMicMuted.value })
+    voiceWorklet?.port.postMessage({ type: 'capture', enabled: voiceInputReady && !voiceMicMuted.value })
+}
+const toggleVoiceSpeaker = () => {
+    voiceSpeakerMuted.value = !voiceSpeakerMuted.value
+    if (voicePlaybackGain && voiceAudioContext) {
+        voicePlaybackGain.gain.setTargetAtTime(voiceSpeakerMuted.value ? 0 : 0.95, voiceAudioContext.currentTime, 0.015)
+    }
 }
 
 const voiceHandlers = {
     voice_ready: () => {
-        if (!voiceCallActive.value || voiceInputReady) return
+        if (!voiceCallActive.value || voiceConnected.value) return
+        clearTimeout(voiceConnectTimeout)
+        voiceConnected.value = true
         stopRingback()
         playAnswerTone()
         voiceInputReady = true
-        voiceWorklet?.port.postMessage({ type: 'capture', enabled: true })
+        voiceWorklet?.port.postMessage({ type: 'capture', enabled: !voiceMicMuted.value })
         voiceCallStatus.value = 'Listening…'
     },
     voice_listening: () => {
@@ -658,25 +696,26 @@ const voiceHandlers = {
         await playVoiceAudio(buffer)
     },
     voice_error: (data: any) => {
-        voiceCallStatus.value = data?.message || 'Voice call ended unexpectedly'
+        endVoiceCall()
+        voiceCallError.value = 'Voice call ended unexpectedly. Please try again.'
     },
     voice_ended: () => {
-        if (voiceStream || voiceAudioContext) endVoiceCall()
+        if (voiceCallActive.value) endVoiceCall()
     }
 }
 
 const startVoiceCall = async () => {
-    if (voiceCallActive.value) {
-        endVoiceCall()
-        return
-    }
-    if (!widgetId.value || !token.value) {
-        voiceCallStatus.value = 'Open the chat first, then try again.'
+    if (!voiceEnabled.value || voiceCallActive.value) return
+    voiceCallError.value = ''
+    if (!widgetId.value || !token.value || connectionStatus.value !== 'connected') {
+        voiceCallError.value = 'Chat is not connected. Reconnect, then try your call again.'
         return
     }
     // Claim the call before awaiting microphone permission. A second tap must
     // cancel this attempt rather than create a second audio graph/session.
+    voiceCallStatus.value = 'Requesting microphone…'
     voiceCallActive.value = true
+    window.parent.postMessage({ type: 'WIDGET_VOICE_FULLSCREEN', active: true }, '*')
     const generation = ++voiceCallGeneration
     try {
         // Unlock playback during the tap itself, before the microphone permission
@@ -690,7 +729,9 @@ const startVoiceCall = async () => {
         unlock.start()
         await audioResume
         if (generation !== voiceCallGeneration) return
+        voicePlaybackBus = voiceAudioContext.createGain()
         voicePlaybackGain = voiceAudioContext.createGain()
+        voicePlaybackBus.connect(voicePlaybackGain)
         // Keep headroom instead of boosting/compressing every PCM packet.
         voicePlaybackGain.gain.value = 0.95
         voicePlaybackGain.connect(voiceAudioContext.destination)
@@ -703,9 +744,9 @@ const startVoiceCall = async () => {
                 voiceWorklet = new AudioWorkletNode(context, 'growmiq-voice-audio', {
                     numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
                 })
-                voiceWorklet.connect(voicePlaybackGain)
+                voiceWorklet.connect(voicePlaybackBus)
                 voiceWorklet.port.onmessage = ({ data }) => {
-                    if (generation !== voiceCallGeneration || !voiceInputReady) return
+                    if (generation !== voiceCallGeneration || !voiceInputReady || voiceMicMuted.value) return
                     if (data.type === 'microphone') {
                         sendVoiceAudio(downsamplePcm16(data.samples, context.sampleRate))
                     }
@@ -729,29 +770,50 @@ const startVoiceCall = async () => {
         playbackCursor = voiceAudioContext.currentTime
         voiceInputReady = false
         voiceCallActive.value = true
-        voiceCallStatus.value = 'Ringing…'
+        voiceCallStatus.value = 'Calling…'
         startRingback()
 
         voiceSource = voiceAudioContext.createMediaStreamSource(voiceStream)
+        voiceActivityMeter = createVoiceActivityMeter(voiceAudioContext, voiceSource, voicePlaybackBus,
+            () => ({ mic: voiceConnected.value && !voiceMicMuted.value, playback: voiceConnected.value && !voiceSpeakerMuted.value }),
+            (level) => { voiceAudioLevel.value = level })
         if (voiceWorklet) {
             voiceSource.connect(voiceWorklet)
         } else {
             voiceProcessor = voiceAudioContext.createScriptProcessor(4096, 1, 1)
             voiceProcessor.onaudioprocess = (event) => {
-                if (!voiceAudioContext || !voiceInputReady) return
+                if (!voiceAudioContext || !voiceInputReady || voiceMicMuted.value) return
                 sendVoiceAudio(downsamplePcm16(event.inputBuffer.getChannelData(0), voiceAudioContext.sampleRate))
             }
             voiceSource.connect(voiceProcessor)
             voiceProcessor.connect(voiceAudioContext.destination)
         }
         startVoice(voiceHandlers)
+        if (!voiceConnected.value) {
+            voiceConnectTimeout = setTimeout(() => {
+                if (generation !== voiceCallGeneration || voiceConnected.value) return
+                endVoiceCall()
+                voiceCallError.value = 'The call did not connect. Please try again.'
+            }, 30000)
+        }
     } catch (error) {
         if (generation !== voiceCallGeneration) return
         console.error('Unable to start voice call', error)
         endVoiceCall()
-        voiceCallStatus.value = 'Microphone or voice connection unavailable.'
+        voiceCallError.value = (error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError'))
+            ? 'Microphone access is blocked. Allow it in your browser, then try again.'
+            : 'Microphone or voice connection unavailable. Please try again.'
     }
 }
+
+watch(connectionStatus, (status) => {
+    if (status === 'connected' || !voiceCallActive.value) return
+    endVoiceCall()
+    voiceCallError.value = 'The chat connection was lost. Reconnect before starting another call.'
+})
+watch(voiceEnabled, (enabled) => {
+    if (!enabled && voiceCallActive.value) endVoiceCall()
+})
 
 // Handle enter key
 const handleKeyPress = (event: KeyboardEvent) => {
@@ -1566,6 +1628,7 @@ window.addEventListener('message', (event) => {
         // autofocus its input while the widget is still hidden — the iframe is
         // created eagerly on page load, so focus would leave the host page.
         hostVisible.value = !!event.data.open
+        if (!hostVisible.value && voiceCallActive.value) endVoiceCall()
     }
     if (event.data.type === 'WIDGET_DISPLAY') {
         // The embed loader's final display geometry (developer options merged with
@@ -2112,7 +2175,24 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
             </button>
         </div>
     </div>
-    <div v-else-if="widgetId && !showAuthError" class="chat-container cm-surface" :class="[{ collapsed: !isExpanded, 'ask-anything-style': isAskAnythingStyle, aurora: isAuroraStyle }, themeClass]" :style="{ ...shadowStyle, ...containerStyles, ...themeVars }">
+    <div v-else-if="widgetId && !showAuthError" class="chat-container cm-surface" :class="[{ collapsed: !isExpanded, 'ask-anything-style': isAskAnythingStyle, aurora: isAuroraStyle, 'voice-screen-open': voiceCallActive }, themeClass]" :style="{ ...shadowStyle, ...containerStyles, ...themeVars }">
+        <VoiceCallScreen
+            v-if="voiceCallActive"
+            :agent-name="agentName"
+            :avatar-url="photoUrl || undefined"
+            :status="voiceCallStatus"
+            :connected="voiceConnected"
+            :mic-muted="voiceMicMuted"
+            :speaker-muted="voiceSpeakerMuted"
+            :audio-level="voiceAudioLevel"
+            @end="endVoiceCall"
+            @toggle-mic="toggleVoiceMic"
+            @toggle-speaker="toggleVoiceSpeaker"
+        />
+        <div v-if="!voiceCallActive && voiceCallError" class="voice-call-error" role="alert">
+            {{ voiceCallError }}
+            <button type="button" aria-label="Dismiss call error" @click="voiceCallError = ''">×</button>
+        </div>
         <!-- Loading State -->
         <div v-if="isInitializing" class="initializing-overlay">
             <div class="loading-spinner">
@@ -2459,12 +2539,12 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                 <div class="header-actions">
                 <button
                     v-if="voiceEnabled"
+                    ref="voiceStartButton"
                     type="button"
                     class="header-call"
-                    :class="{ active: voiceCallActive }"
                     :style="messageNameStyles"
-                    :title="voiceCallActive ? 'End voice call' : 'Start voice call'"
-                    :aria-label="voiceCallActive ? 'End voice call' : 'Start voice call'"
+                    title="Start voice call"
+                    aria-label="Start voice call"
                     @click="startVoiceCall"
                 >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2503,14 +2583,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                 </button>
                 </div>
             </div>
-            <div v-if="voiceCallActive" class="voice-call-strip" :style="messageNameStyles">
-                <span class="voice-pulse"></span>
-                <div>
-                    <strong>{{ voiceCallStatus }}</strong>
-                    <small v-if="voiceTranscript">{{ voiceTranscript }}</small>
-                </div>
-                <button type="button" @click="endVoiceCall" aria-label="End voice call">End</button>
-            </div>
+
             <div v-if="isAskAnythingStyle" class="ask-anything-top" :style="headerBorderStyles">
                 <div class="ask-anything-header">
                     <img
@@ -3335,22 +3408,18 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
     transition: background 0.15s ease, color 0.15s ease;
 }
 .header-call:hover { background: rgba(127, 127, 127, 0.22); }
-.header-call.active { background: #ef4444; color: #fff !important; }
-
-.voice-call-strip {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 14px;
-    border-bottom: 1px solid rgba(127, 127, 127, 0.14);
-    background: rgba(127, 127, 127, 0.07);
+.chat-container.voice-screen-open {
+    width: 100% !important; height: 100% !important; max-width: none !important;
+    max-height: none !important; border-radius: 0 !important; border-width: 0 !important;
+    position: relative;
 }
-.voice-call-strip > div { min-width: 0; flex: 1; display: flex; flex-direction: column; }
-.voice-call-strip strong { font-size: 12px; }
-.voice-call-strip small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .7; }
-.voice-call-strip button { border: 0; border-radius: 999px; padding: 5px 10px; background: #ef4444; color: white; cursor: pointer; }
-.voice-pulse { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 0 rgba(34,197,94,.4); animation: voice-pulse 1.4s infinite; }
-@keyframes voice-pulse { 70% { box-shadow: 0 0 0 7px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
+.chat-container.voice-screen-open > :not(.voice-scene) { display: none !important; }
+.voice-call-error {
+    position: absolute; z-index: 18; inset: 58px 10px auto; padding: 10px;
+    display: flex; gap: 8px; align-items: center; justify-content: space-between;
+    border-radius: 8px; background: #fce4e8; color: #701829; font-size: 13px;
+}
+.voice-call-error button { flex: none; width: 32px; min-height: 32px; cursor: pointer; color: inherit; background: transparent; border: 0; font-size: 20px; }
 
 /* Header Menu Styles */
 /* Matches the minimize chevron exactly — two header actions should read as one

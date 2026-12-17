@@ -1139,6 +1139,26 @@ window.chattermateConfig;
          re-show (display: flex !important at equal specificity). */
       #${config.buttonId}, #${config.buttonId}.mobile-closed { display: none !important; }
       `}
+      /* Voice temporarily owns the host viewport; removing the class restores all
+         original drawer/palette/bubble rules with no saved inline dimensions. */
+      #${config.containerId}.active.chattermate-voice-fullscreen {
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        height: 100dvh !important;
+        max-width: none !important;
+        max-height: none !important;
+        transform: none !important;
+        border-radius: 0 !important;
+        z-index: ${config.zIndex + 3} !important;
+      }
+      #${config.containerId}.active.chattermate-voice-fullscreen .chattermate-iframe {
+        border-radius: 0 !important;
+      }
+      #${config.containerId}.active.chattermate-voice-fullscreen ~ #chattermate-mobile-close,
+      #${config.containerId}.active.chattermate-voice-fullscreen ~ #chattermate-mobile-topbar {
+        display: none !important;
+      }
     `
     // Remove existing style if it exists
     const existingStyle = document.getElementById('chattermate-styles')
@@ -1399,6 +1419,7 @@ window.chattermateConfig;
     function toggleChat() {
       isOpen = !isOpen
       container.classList.toggle('active')
+      if (!isOpen) container.classList.remove('chattermate-voice-fullscreen')
       backdrop.classList.toggle('active', isOpen)
       button.classList.toggle('active')
       mobileCloseButton.classList.toggle('active')
@@ -1819,6 +1840,13 @@ window.chattermateConfig;
       if (!palette) paletteContentHeight = 0
       updateStyles()
       applyPaletteHeight()
+      return
+    }
+    if (event.data.type === 'WIDGET_VOICE_FULLSCREEN') {
+      if (typeof event.data.active !== 'boolean') return
+      const container = document.getElementById(config.containerId)
+      const active = event.data.active && container?.classList.contains('active')
+      container?.classList.toggle('chattermate-voice-fullscreen', !!active)
       return
     }
     // Header chevron inside the widget asks to minimize.
