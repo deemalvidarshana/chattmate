@@ -365,6 +365,9 @@ const {
 
 // File input ref - must be defined before useWidgetFiles
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const photoInputRef = ref<HTMLInputElement | null>(null)
+const attachmentToggleRef = ref<HTMLButtonElement | null>(null)
+const attachmentChoicesOpen = ref(false)
 
 // File handling functionality
 const {
@@ -377,16 +380,13 @@ const {
     getPreviewUrl,
     handleFileSelect,
     handleDrop,
-    handleDragOver,
-    handleDragLeave,
     handlePaste,
-    uploadFiles,
+    clearAttachments,
     removeAttachment,
     openPreview,
     closePreview,
-    openFilePicker,
     isImage
-} = useWidgetFiles(token, fileInputRef)
+} = useWidgetFiles(() => allowAttachments.value && isMessageInputEnabled.value)
 
 // Check if there's an active form being displayed
 const hasActiveForm = computed(() => {
@@ -422,6 +422,8 @@ const placeholderText = computed(() => {
 
 // Update the sendMessage function
 const sendMessage = async () => {
+    if (!isMessageInputEnabled.value || isUploading.value) return
+    if (!allowAttachments.value) clearAttachments()
     if (!newMessage.value.trim() && uploadedAttachments.value.length === 0) return
 
     // If first message, fetch customization with email first
@@ -430,7 +432,7 @@ const sendMessage = async () => {
     }
 
     // Prepare files for upload (convert to format expected by backend)
-    const files = uploadedAttachments.value.map(file => ({
+    const files = (allowAttachments.value ? uploadedAttachments.value : []).map(file => ({
         content: file.content,  // base64 content
         filename: file.filename,
         content_type: file.type,
@@ -440,18 +442,8 @@ const sendMessage = async () => {
     // Send message with files in a single emit
     await socketSendMessage(newMessage.value, emailInput.value, files)
 
-    // Clean up temporary object URLs
-    uploadedAttachments.value.forEach(file => {
-        if (file.url && file.url.startsWith('blob:')) {
-            URL.revokeObjectURL(file.url)
-        }
-        if (file.file_url && file.file_url.startsWith('blob:')) {
-            URL.revokeObjectURL(file.file_url)
-        }
-    })
-
+    clearAttachments()
     newMessage.value = ''
-    uploadedAttachments.value = []
 
     // Also clear the actual DOM input field to ensure it's visually cleared
     const inputField = document.querySelector('input[placeholder*="Type a message"]') as HTMLInputElement
@@ -1416,10 +1408,40 @@ const removeUrls = (text) => {
 
 // File upload functionality (remaining local state)
 const isUploading = ref(false)
-const dragOver = ref(false)
-
 const maxFiles = 3
-const acceptTypes = 'image/*,.pdf,.doc,.docx,.txt,.csv,.xlsx,.xls'
+const photoTypes = 'image/jpeg,image/png,image/gif,image/webp'
+const acceptTypes = photoTypes + ',.pdf,.doc,.docx,.txt,.csv,.xlsx,.xls'
+
+const closeAttachmentChoices = (restoreFocus = false) => {
+    attachmentChoicesOpen.value = false
+    if (restoreFocus) attachmentToggleRef.value?.focus()
+}
+
+const chooseAttachment = (photoOnly: boolean) => {
+    if (!canUploadMore.value || !isMessageInputEnabled.value || isUploading.value) return
+    closeAttachmentChoices(true)
+    const input = photoOnly ? photoInputRef.value : fileInputRef.value
+    input?.click()
+}
+
+const stageAttachmentInput = async (handler: (event: any) => Promise<void>, event: Event) => {
+    if (!canUploadMore.value || !isMessageInputEnabled.value || isUploading.value) return
+    isUploading.value = true
+    try {
+        await handler(event)
+    } finally {
+        isUploading.value = false
+    }
+}
+
+onUnmounted(clearAttachments)
+
+watch(allowAttachments, (enabled) => {
+    if (!enabled) {
+        closeAttachmentChoices()
+        clearAttachments()
+    }
+})
 
 // A human agent has claimed the conversation, so replies no longer come from the AI.
 const isHandedOverToHuman = computed(() => !!humanAgent.value?.human_agent_name)
@@ -1672,7 +1694,7 @@ const handleStartNewChat = async () => {
         await socketEndChat()
         humanAgent.value = {}
         newMessage.value = ''
-        uploadedAttachments.value = []
+        clearAttachments()
         await initializeWidget()
     } catch (error) {
         console.error('Failed to start a new chat:', error)
@@ -2969,18 +2991,13 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
 
             <!-- Chat Input Section (hidden during the email gate and workflow end) -->
             <div v-if="!shouldShowNewConversationOption && !showEmailGate" class="chat-input" :class="{ 'ask-anything-input': isAskAnythingStyle }">
-                <!-- File upload input (hidden) -->
-                <input
-                    ref="fileInputRef"
-                    type="file"
-                    :accept="acceptTypes"
-                    multiple
-                    style="display: none"
-                    @change="handleFileSelect"
-                />
+                <input v-if="allowAttachments" ref="fileInputRef" type="file" :accept="acceptTypes"
+                    multiple hidden @change="stageAttachmentInput(handleFileSelect, $event)" />
+                <input v-if="allowAttachments" ref="photoInputRef" type="file" :accept="photoTypes"
+                    multiple hidden @change="stageAttachmentInput(handleFileSelect, $event)" />
 
                 <!-- File previews -->
-                <div v-if="uploadedAttachments.length > 0" class="file-previews-widget">
+                <div v-if="allowAttachments && uploadedAttachments.length > 0" class="file-previews-widget" aria-label="Files ready to send">
                     <div
                         v-for="(file, index) in uploadedAttachments"
                         :key="index"
@@ -3017,7 +3034,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                             type="button"
                             class="file-preview-remove-widget"
                             @click="removeAttachment(index)"
-                            :title="'Remove file'"
+                            :aria-label="'Remove ' + file.filename"
                         >
                             ×
                         </button>
@@ -3027,10 +3044,27 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                 <!-- Upload progress indicator -->
                 <div v-if="isUploading" class="upload-progress-widget">
                     <div class="upload-spinner-widget"></div>
-                    <span class="upload-text-widget">Uploading files...</span>
+                    <span class="upload-text-widget">Preparing attachments...</span>
                 </div>
 
                 <div class="message-input">
+                    <div v-if="allowAttachments" class="cm-attach-slot" @keydown.esc.stop="closeAttachmentChoices(true)"
+                        @focusout="!$event.currentTarget.contains($event.relatedTarget) && closeAttachmentChoices()">
+                        <button ref="attachmentToggleRef" type="button" class="cm-attach-toggle"
+                            aria-label="Add attachment" :aria-expanded="attachmentChoicesOpen"
+                            :disabled="!canUploadMore || !isMessageInputEnabled || isUploading"
+                            @click="attachmentChoicesOpen = !attachmentChoicesOpen">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                        </button>
+                        <div v-if="attachmentChoicesOpen" class="cm-attach-choices" aria-label="Attachment options">
+                            <button type="button" @click="chooseAttachment(false)">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10zM13 3v7h7M8 15h8"/></svg>Attach file
+                            </button>
+                            <button type="button" @click="chooseAttachment(true)">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>Choose photo
+                            </button>
+                        </div>
+                    </div>
                     <input
                         v-model="newMessage"
                         type="text"
@@ -3038,36 +3072,18 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                         @keypress="handleKeyPress"
                         @input="handleInputSync"
                         @change="handleInputSync"
-                        @paste="handlePaste"
-                        @drop="handleDrop"
-                        @dragover="handleDragOver"
-                        @dragleave="handleDragLeave"
+                        @paste="stageAttachmentInput(handlePaste, $event)"
+                        @drop.prevent="stageAttachmentInput(handleDrop, $event)"
+                        @dragover.prevent
                         :disabled="!isMessageInputEnabled"
                         :class="{ 'disabled': !isMessageInputEnabled, 'ask-anything-field': isAskAnythingStyle }"
                     >
-                    <button
-                        v-if="canUploadMore"
-                        type="button"
-                        class="attach-button"
-                        :disabled="isUploading"
-                        @click="openFilePicker"
-                        :title="`Attach files (${uploadedAttachments.length}/${maxFiles} used) or paste screenshots`"
-                    >
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
-                                stroke="currentColor"
-                                stroke-width="2.2"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"/>
-                        </svg>
-                        <span class="attach-button-glow"></span>
-                    </button>
                     <button
                         class="send-button"
                         :class="{ 'ask-anything-send': isAskAnythingStyle }"
                         :style="userBubbleStyles"
                         @click="sendMessage"
-                        :disabled="(!newMessage.trim() && uploadedAttachments.length === 0) || !isMessageInputEnabled"
+                        :disabled="(!newMessage.trim() && uploadedAttachments.length === 0) || !isMessageInputEnabled || isUploading"
                     >
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.2"
@@ -6458,6 +6474,39 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
   padding: 4px 8px;
   font-size: 12px;
 }
+
+/* The attachment picker sits above the composer, like the approved mockup. */
+.cm-attach-slot { position: relative; flex: 0 0 auto; }
+.cm-attach-toggle, .cm-attach-choices button {
+    display: flex; align-items: center; gap: 10px; cursor: pointer;
+    color: var(--cm-text, #f1f5ff); background: transparent;
+}
+.cm-attach-toggle {
+    justify-content: center; width: 44px; min-height: 44px; padding: 0;
+    border: 1px solid var(--cm-border, #274777); border-radius: 12px;
+    background: var(--cm-agent-bg, #142649);
+}
+.cm-attach-toggle:disabled { opacity: .45; cursor: not-allowed; }
+.cm-attach-toggle:focus-visible, .cm-attach-choices button:focus-visible {
+    outline: 2px solid var(--cm-accent, #4485ff); outline-offset: 2px;
+}
+.cm-attach-choices {
+    position: absolute; z-index: 5; inset-inline-start: 0; bottom: calc(100% + 9px);
+    width: max-content; max-width: min(70vw, 210px); padding: 5px;
+    color: var(--cm-text, #f1f5ff); background: var(--cm-card, #0d1d37);
+    border: 1px solid var(--cm-border, #274777); border-radius: 12px;
+    box-shadow: 0 8px 25px #0004;
+}
+.cm-attach-choices button {
+    width: 100%; min-height: 44px; border: 0; border-radius: 8px;
+    padding: 7px 10px; font: inherit; white-space: nowrap; text-align: start;
+}
+.cm-attach-choices button:hover { background: var(--cm-agent-bg, #142649); }
+.cm-attach-slot svg { width: 18px; height: 18px; flex: 0 0 auto;
+    fill: none; stroke: currentColor; stroke-width: 1.8;
+    stroke-linecap: round; stroke-linejoin: round;
+}
+.message-input > input { min-width: 0; }
 
 /* File upload styles for widget */
 .file-previews-widget {

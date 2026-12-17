@@ -14,9 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { ref, type Ref } from 'vue'
-import { widgetEnv, resolveWidgetUploadUrl } from '../webclient/widget-env'
-import { isAbsoluteUrl } from '../utils/avatars'
+import { ref } from 'vue'
+import { resolveWidgetUploadUrl } from '../webclient/widget-env'
 
 // Allowed file types configuration (matching backend)
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'])
@@ -150,7 +149,7 @@ function validateExtension(filename: string, mimeType: string): { valid: boolean
   return { valid: true }
 }
 
-export function useWidgetFiles(token: Ref<string | null>, fileInputRef: Ref<HTMLInputElement | null>) {
+export function useWidgetFiles(canAttach: () => boolean) {
   // File handling state
   const uploadedAttachments = ref<Array<{
     content: string
@@ -319,165 +318,82 @@ export function useWidgetFiles(token: Ref<string | null>, fileInputRef: Ref<HTML
     })
   }
 
-  // Upload files (convert to base64 and store locally)
+  // Attachments are staged in memory until Send; do not upload or delete on select/remove.
+  let queueGeneration = 0
+  const encode = (blob: Blob) => new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+
   const uploadFiles = async (files: File[]) => {
-    const MAX_FILES = 3 // Maximum 3 files per message
-    const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB for images
-    const MAX_DOCUMENT_SIZE = 10 * 1024 * 1024 // 10MB for documents
-    const TARGET_SIZE_KB = 500 // Target 500KB after compression
-    
-    // Check if adding these files would exceed the limit
-    if (uploadedAttachments.value.length >= MAX_FILES) {
-      alert(`Maximum ${MAX_FILES} files allowed per message`)
-      return
-    }
-    
-    const remainingSlots = MAX_FILES - uploadedAttachments.value.length
-    const filesToUpload = files.slice(0, remainingSlots)
-    
-    if (files.length > remainingSlots) {
-      alert(`Only ${remainingSlots} more file(s) can be uploaded. Maximum ${MAX_FILES} files per message.`)
-    }
-    
-    for (const file of filesToUpload) {
+    if (!canAttach()) return
+    const generation = queueGeneration
+    const MAX_FILES = 3
+    const available = MAX_FILES - uploadedAttachments.value.length
+    if (!available) return
+    if (files.length > available) alert('You can attach up to 3 files per message.')
+
+    for (const file of files.slice(0, available)) {
+      if (generation !== queueGeneration || !canAttach()) return
+      if (uploadedAttachments.value.some(attachment => attachment.filename === file.name)) continue
       try {
-        // Check if file with same name already exists
-        const isDuplicate = uploadedAttachments.value.some(att => att.filename === file.name)
-        if (isDuplicate) {
-          console.warn(`File ${file.name} is already selected`)
-          alert(`File "${file.name}" is already selected`)
+        const mimeType = file.type || EXTENSION_TO_MIME[file.name.toLowerCase().slice(file.name.lastIndexOf('.'))] || ''
+        const validExtension = validateExtension(file.name, mimeType)
+        if (!ALLOWED_FILE_TYPES.has(mimeType) || !validExtension.valid) {
+          alert(validExtension.error || 'This file type is not supported.')
           continue
         }
-        
-        const isImage = file.type.startsWith('image/')
-        const maxSize = isImage ? MAX_FILE_SIZE : MAX_DOCUMENT_SIZE
-        
-        // Validate file size before upload
-        if (file.size > maxSize) {
-          const maxSizeMB = maxSize / (1024 * 1024)
-          console.error(`File ${file.name} is too large. Maximum size is ${maxSizeMB}MB`)
-          alert(`File "${file.name}" is too large. Maximum size for ${isImage ? 'images' : 'documents'} is ${maxSizeMB}MB`)
+        const original = file.type === mimeType ? file : new File([file], file.name, { type: mimeType })
+        const isImage = ALLOWED_IMAGE_TYPES.has(mimeType)
+        const maxSize = isImage ? 5 : 10
+        if (original.size < 1 || original.size > maxSize * 1024 * 1024) {
+          alert('Choose a non-empty file no larger than ' + maxSize + ' MB.')
           continue
         }
-        
-        if (isImage) {
-          // Compress image before upload
-          try {
-            const { blob, base64 } = await compressImage(file, TARGET_SIZE_KB)
-            const compressedSize = blob.size
-            
-            console.log(`Compressed ${file.name}: ${(file.size / 1024).toFixed(2)}KB → ${(compressedSize / 1024).toFixed(2)}KB`)
-            
-            uploadedAttachments.value.push({
-              content: base64,
-              filename: file.name,
-              type: file.type,
-              size: compressedSize,
-              url: URL.createObjectURL(blob),
-              file_url: URL.createObjectURL(blob)
-            })
-          } catch (error) {
-            console.error('Image compression failed, uploading original:', error)
-            // Fallback to original file if compression fails
-            const reader = new FileReader()
-            reader.onload = (e) => {
-              const base64Content = e.target?.result as string
-              const base64Data = base64Content.split(',')[1]
-              
-              uploadedAttachments.value.push({
-                content: base64Data,
-                filename: file.name,
-                type: file.type,
-                size: file.size,
-                url: URL.createObjectURL(file),
-                file_url: URL.createObjectURL(file)
-              })
-            }
-            reader.readAsDataURL(file)
-          }
-        } else {
-          // For non-images, read as-is
-          const reader = new FileReader()
-          reader.onload = (e) => {
-            const base64Content = e.target?.result as string
-            const base64Data = base64Content.split(',')[1]
-            
-            uploadedAttachments.value.push({
-              content: base64Data,
-              filename: file.name,
-              type: file.type || 'application/octet-stream',
-              size: file.size,
-              url: '',
-              file_url: ''
-            })
-          }
-          reader.readAsDataURL(file)
+        const signature = await validateMagicBytes(original)
+        if (!signature.valid) {
+          alert(signature.error || 'This file could not be validated.')
+          continue
         }
+
+        // Preserve the original type/extension. GIF and WebP must not be silently
+        // re-encoded to JPEG: this changes the content the server sees.
+        const compressible = mimeType === 'image/png' || mimeType === 'image/jpeg'
+        const compressed = compressible && original.size > 500 * 1024
+          ? await compressImage(original).catch(() => undefined)
+          : undefined
+        const useCompressed = !!compressed && compressed.blob.size < original.size
+        const blob = useCompressed ? compressed.blob : original
+        const content = useCompressed ? compressed.base64 : await encode(original)
+        if (generation !== queueGeneration || !canAttach()) return
+        const url = isImage ? URL.createObjectURL(blob) : ''
+        uploadedAttachments.value.push({ content, filename: original.name, type: mimeType, size: blob.size, url, file_url: url })
       } catch (error) {
-        console.error('File upload error:', error)
+        console.error('Could not prepare attachment:', error)
+        alert('Could not read this file. Try selecting it again.')
       }
     }
   }
 
-  // Remove attachment and call delete API
-  const removeAttachment = async (index: number) => {
+  const revokePreview = (file: { url: string; file_url: string }) => {
+    for (const url of new Set([file.url, file.file_url])) {
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+    }
+  }
+  const removeAttachment = (index: number) => {
     const file = uploadedAttachments.value[index]
     if (!file) return
-    
-    // Call delete API to remove file from storage
-    try {
-      // Extract the file path from the URL
-      let filePath = file.url
-      
-      // Remove /uploads/ prefix if present
-      if (filePath.startsWith('/uploads/')) {
-        filePath = filePath.substring(9)
-      } else if (filePath.startsWith('/')) {
-        filePath = filePath.substring(1)
-      }
-      
-      // For absolute S3/CDN URLs, reduce to the object key (the URL path).
-      // Parsing the URL avoids matching a host substring, which is unreliable
-      // and flagged by static analysis (js/incomplete-url-substring-sanitization).
-      if (isAbsoluteUrl(filePath)) {
-        try {
-          filePath = new URL(filePath).pathname.replace(/^\/+/, '')
-        } catch {
-          // Not a parseable URL — leave the path as-is.
-        }
-      }
-      
-      const headers: Record<string, string> = {}
-      if (token.value) {
-        headers['Authorization'] = `Bearer ${token.value}`
-      }
-      
-      // API_URL already ends in /api/v1 — do not repeat it here.
-      const response = await fetch(`${widgetEnv.API_URL}/files/upload/${filePath}`, {
-        method: 'DELETE',
-        headers: headers
-      })
-      
-      if (!response.ok) {
-        const errorData = await response.json()
-        console.error('Failed to delete file:', errorData.detail)
-        // Optionally, show an error message to the user
-      } else {
-        console.log('File deleted successfully from backend.')
-      }
-    } catch (error) {
-      console.error('Error calling delete API:', error)
-    }
-    
-    // Revoke blob URLs to free memory
-    if (file.url && file.url.startsWith('blob:')) {
-      URL.revokeObjectURL(file.url)
-    }
-    if (file.file_url && file.file_url.startsWith('blob:')) {
-      URL.revokeObjectURL(file.file_url)
-    }
-    
+    if (previewFile.value?.url && previewFile.value.url === file.url) closePreview()
+    revokePreview(file)
     uploadedAttachments.value.splice(index, 1)
+  }
+  const clearAttachments = () => {
+    queueGeneration++
+    if (previewFile.value?.url?.startsWith('blob:')) closePreview()
+    uploadedAttachments.value.forEach(revokePreview)
+    uploadedAttachments.value = []
   }
 
   // Open file preview modal
@@ -499,11 +415,6 @@ export function useWidgetFiles(token: Ref<string | null>, fileInputRef: Ref<HTML
     setTimeout(() => {
       previewFile.value = null
     }, 300)
-  }
-
-  // Open file picker
-  const openFilePicker = () => {
-    fileInputRef.value?.click()
   }
 
   // Check if file type is image (utility function)
@@ -528,7 +439,7 @@ export function useWidgetFiles(token: Ref<string | null>, fileInputRef: Ref<HTML
     removeAttachment,
     openPreview,
     closePreview,
-    openFilePicker,
+    clearAttachments,
     isImage
   }
 }
