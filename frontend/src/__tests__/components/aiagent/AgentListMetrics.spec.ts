@@ -60,6 +60,33 @@ describe('AI Agents dashboard metrics', () => {
     wrapper.unmount()
   })
 
+  it('shows a verified zero resolution rate and uses teal rather than red for handoffs', async () => {
+    vi.mocked(agentService.getOrganizationAgents).mockResolvedValue(
+      agents.map(agent => ({ ...agent, is_active: false })),
+    )
+    vi.mocked(agentService.getAgentSummary).mockResolvedValue({
+      conversations: 5, closed_conversations: 3, resolution_rate: 0, human_handoffs: 3,
+    })
+    const wrapper = mountList()
+    await flushPromises()
+    expect(wrapper.findAll('.kpi-value').map(e => e.text())).toEqual(['0', '5', '0%', '3'])
+    const handoffs = wrapper.findAll('.kpi-card')[3]
+    expect(handoffs.find('.kpi-sub').classes()).toContain('kpi-teal')
+    expect(handoffs.find('.kpi-sub').classes()).not.toContain('kpi-coral')
+    wrapper.unmount()
+  })
+
+  it('keeps resolution unavailable if closed outcomes could not be verified', async () => {
+    vi.mocked(agentService.getAgentSummary).mockResolvedValue({
+      conversations: 5, closed_conversations: 3, resolution_rate: null, human_handoffs: 0,
+    })
+    const wrapper = mountList()
+    await flushPromises()
+    expect(wrapper.findAll('.kpi-value').map(e => e.text())).toEqual(['1', '5', '\u2014', '0'])
+    expect(wrapper.text()).toContain('Not enough verified resolutions')
+    wrapper.unmount()
+  })
+
   it('labels restricted reports without inventing zero counts', async () => {
     vi.mocked(agentService.getAgentSummary).mockRejectedValue({ response: { status: 403 } })
     const wrapper = mountList()

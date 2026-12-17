@@ -388,7 +388,7 @@ const getOrbStyle = (agent: Agent): Record<string, string> => {
                 <div class="kpi-card">
                     <div class="kpi-label">HUMAN HANDOFFS</div>
                     <div class="kpi-value">{{ formatCount(summary?.human_handoffs) }}</div>
-                    <div class="kpi-sub kpi-coral">{{ metricsMessage || 'sent to human support' }}</div>
+                    <div class="kpi-sub kpi-teal">{{ metricsMessage || 'sent to human support' }}</div>
                 </div>
             </div>
             <button v-if="metricsState === 'error'" type="button" @click="loadAgentSummary">
@@ -772,7 +772,6 @@ const getOrbStyle = (agent: Agent): Record<string, string> => {
 
 .kpi-lime { color: var(--accent-ink); }
 .kpi-teal { color: var(--c-teal); }
-.kpi-coral { color: var(--c-coral); }
 
 /* ─── Agent Grid ─────────────────────────────────────────────────── */
 .agents-grid {
