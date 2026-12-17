@@ -1139,26 +1139,7 @@ window.chattermateConfig;
          re-show (display: flex !important at equal specificity). */
       #${config.buttonId}, #${config.buttonId}.mobile-closed { display: none !important; }
       `}
-      /* Voice temporarily owns the host viewport; removing the class restores all
-         original drawer/palette/bubble rules with no saved inline dimensions. */
-      #${config.containerId}.active.chattermate-voice-fullscreen {
-        inset: 0 !important;
-        width: 100% !important;
-        height: 100% !important;
-        height: 100dvh !important;
-        max-width: none !important;
-        max-height: none !important;
-        transform: none !important;
-        border-radius: 0 !important;
-        z-index: ${config.zIndex + 3} !important;
-      }
-      #${config.containerId}.active.chattermate-voice-fullscreen .chattermate-iframe {
-        border-radius: 0 !important;
-      }
-      #${config.containerId}.active.chattermate-voice-fullscreen ~ #chattermate-mobile-close,
-      #${config.containerId}.active.chattermate-voice-fullscreen ~ #chattermate-mobile-topbar {
-        display: none !important;
-      }
+
     `
     // Remove existing style if it exists
     const existingStyle = document.getElementById('chattermate-styles')
@@ -1418,10 +1399,10 @@ window.chattermateConfig;
 
     function toggleChat() {
       // Accidental backdrop, launcher or host close actions must not hide an active call.
-      if (isOpen && container.classList.contains('chattermate-voice-fullscreen')) return
+      if (isOpen && container.classList.contains('chattermate-voice-active')) return
       isOpen = !isOpen
       container.classList.toggle('active')
-      if (!isOpen) container.classList.remove('chattermate-voice-fullscreen')
+      if (!isOpen) container.classList.remove('chattermate-voice-active')
       backdrop.classList.toggle('active', isOpen)
       button.classList.toggle('active')
       mobileCloseButton.classList.toggle('active')
@@ -1749,8 +1730,8 @@ window.chattermateConfig;
     controller = {
       isOpen: function () { return isOpen },
       toggle: toggleChat,
-      setVoiceFullscreen: function (active) {
-        container.classList.toggle('chattermate-voice-fullscreen', active)
+      setVoiceActive: function (active) {
+        container.classList.toggle('chattermate-voice-active', active)
         if (active && !isOpen) toggleChat()
       },
       open: function (opts) {
@@ -1847,9 +1828,11 @@ window.chattermateConfig;
       applyPaletteHeight()
       return
     }
+    // Accept the original event name from older cached widget builds. This
+    // state guards dismissal only; it never changes the host widget geometry.
     if (event.data.type === 'WIDGET_VOICE_FULLSCREEN') {
       if (typeof event.data.active !== 'boolean') return
-      withController(function () { controller.setVoiceFullscreen(event.data.active) })
+      withController(function () { controller.setVoiceActive(event.data.active) })
       return
     }
     // Header chevron inside the widget asks to minimize.

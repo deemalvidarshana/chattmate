@@ -25,7 +25,7 @@ it('keeps a validated embedded voice call visible until it ends', async () => {
     const postState = (active: boolean, source: MessageEventSource | null) =>
       view.dispatchEvent(new MessageEvent('message', { data: { type: 'WIDGET_VOICE_FULLSCREEN', active }, source }))
     const launcher = page.getElementById('chattermate-button')!
-    const activeClass = 'chattermate-voice-fullscreen'
+    const activeClass = 'chattermate-voice-active'
 
     expect(frame.getAttribute('allow')).toBe('microphone; autoplay')
     viewConfig.ChatterMate.open()
@@ -39,6 +39,8 @@ it('keeps a validated embedded voice call visible until it ends', async () => {
     expect(box.classList.contains('active')).toBe(false)
     postState(true, frame.contentWindow)
     expect(box.classList.contains(activeClass)).toBe(true)
+    // Active calls use the surrounding widget's normal bounds at every viewport.
+    expect(page.getElementById('chattermate-styles')?.textContent).not.toContain(activeClass)
     expect(box.classList.contains('active')).toBe(true)
 
     launcher.click()
