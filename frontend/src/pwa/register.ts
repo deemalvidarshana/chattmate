@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 import { registerSW } from 'virtual:pwa-register'
+import { toast } from 'vue-sonner'
 
 // Never register inside the Shopify admin iframe or on /shopify/* routes —
 // the embedded app has its own lifecycle and must not install an app shell.
@@ -26,29 +27,57 @@ export const isShopifyEmbedded = (): boolean => {
   }
 }
 
-/**
- * Take the waiting worker and reload.
- *
- * The explicit window.reload is not redundant: reload() hands SKIP_WAITING to
- * the waiting worker, but its own refresh depends on a controllerchange that
- * does not fire reliably once the worker has already claimed this client — the
- * new build gets precached while the open document keeps running the old CSS.
- */
-let updateInProgress = false
-async function applyUpdate(reload: (reloadPage?: boolean) => Promise<void>) {
-  if (updateInProgress) return
-  updateInProgress = true
-  try {
-    await reload(true)
-    window.location.reload()
-  } catch (err) {
-    updateInProgress = false
-    console.error('Failed to apply app update:', err)
-  }
-}
+// The agent list, creation form, and open editor all share this URL. Opening
+// another tab in the editor only changes its query; protect every such edit.
+const isAgentSettingsRoute = () => /^\/ai-agents\/?$/.test(window.location.pathname)
 
-export function setupPWA() {
+export function setupPWA(reloadPage = () => window.location.reload()) {
   if (!('serviceWorker' in navigator) || isShopifyEmbedded()) return
+
+  let applying = false
+  let reloading = false
+  let offered = false
+
+  const reloadOnce = () => {
+    if (reloading) return
+    reloading = true
+    reloadPage()
+  }
+
+  const offerReload = () => {
+    if (offered || reloading) return
+    offered = true
+    toast.info('An app update is ready', {
+      id: 'pwa-update-ready',
+      duration: Infinity,
+      description: 'Save any changes before reloading the app.',
+      action: { label: 'Reload', onClick: () => void applyUpdate(true) },
+      onDismiss: () => { offered = false },
+    })
+  }
+
+  async function applyUpdate(requestedByUser = false) {
+    if (applying || reloading) return
+    if (!requestedByUser && isAgentSettingsRoute()) {
+      offerReload()
+      return
+    }
+    applying = true
+    try {
+      await updateSW(true)
+      // updateSW hands SKIP_WAITING to Workbox. Some browsers don't send it a
+      // controlling event, so keep a fallback, checking the current route
+      // again in case the user opened an editor while activation was pending.
+      if (!requestedByUser && isAgentSettingsRoute()) offerReload()
+      else reloadOnce()
+    } catch (err) {
+      offered = false
+      console.error('Failed to apply app update:', err)
+      offerReload()
+    } finally {
+      applying = false
+    }
+  }
 
   // Clients from pre-PWA deployments still hold the Firebase-only worker that
   // Firebase's getToken() self-registered; drop it so only one SW owns scope /.
@@ -71,7 +100,13 @@ export function setupPWA() {
   const updateSW = registerSW({
     immediate: true,
     onNeedRefresh() {
-      void applyUpdate(updateSW)
+      void applyUpdate()
+    },
+    onNeedReload() {
+      // Another app tab can activate the waiting worker too. Block Workbox's
+      // default document reload while this tab is in any agent settings view.
+      if (isAgentSettingsRoute()) offerReload()
+      else reloadOnce()
     },
   })
 }
