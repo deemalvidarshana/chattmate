@@ -343,11 +343,13 @@ async def test_widget_attachment_setting_is_enforced_when_sending(
     from types import SimpleNamespace
     from app.api import widget_chat
     from app.models import FileAttachment
+    from app.services import socket_rate_limit
 
     # Real local upload + database persistence; only transport/auth and AI are isolated.
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(widget_chat.settings, "S3_FILE_STORAGE", False)
     monkeypatch.setattr(widget_chat, "sio", mock_sio)
+    monkeypatch.setattr(socket_rate_limit, "sio", mock_sio)
     monkeypatch.setattr(widget_chat, "get_db", lambda: iter([db]))
     monkeypatch.setattr(widget_chat, "notify_new_chat", AsyncMock())
     agent = db.get(Agent, test_widget.agent_id)
@@ -355,10 +357,13 @@ async def test_widget_attachment_setting_is_enforced_when_sending(
     agent.allowed_attachment_types = ["text"]
     if handoff:
         test_session.user_id = test_user.id
+        test_session.status = SessionStatus.TRANSFERRED
     db.commit()
     widget_id = str(test_widget.id)
-    org_id = str(test_widget.organization_id)
-    customer_id = str(test_customer.id)
+    # The SQLite fixture requires UUID objects for UUID columns; native
+    # PostgreSQL handles the string IDs received over the real socket.
+    org_id = test_widget.organization_id
+    customer_id = test_customer.id
     session_id = str(test_session.session_id)
     socket_ai_config = SimpleNamespace(
         encrypted_api_key=test_ai_config.encrypted_api_key,
@@ -366,7 +371,7 @@ async def test_widget_attachment_setting_is_enforced_when_sending(
     )
     mock_sio.get_session.return_value = {
         "widget_id": widget_id, "org_id": org_id, "customer_id": customer_id,
-        "session_id": session_id, "agent_id": str(agent.id), "ai_config": socket_ai_config,
+        "session_id": session_id, "agent_id": agent.id, "ai_config": socket_ai_config,
     }
     monkeypatch.setattr(widget_chat, "authenticate_socket_conversation_token",
                         AsyncMock(return_value=(widget_id, org_id, customer_id, "fixture-token")))
