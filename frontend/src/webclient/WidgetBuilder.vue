@@ -3475,9 +3475,16 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
 }
 .header-call:hover { background: rgba(127, 127, 127, 0.22); }
 .chat-container.voice-screen-open {
-    width: 100% !important; height: 100% !important; max-width: none !important;
-    max-height: none !important; border-radius: 0 !important; border-width: 0 !important;
-    position: relative;
+    /* The normal desktop panel sizes itself from its in-flow chat content.
+       Voice replaces that content with an absolute child; percent height then
+       collapses against the auto-height iframe mount. Anchor to the frame. */
+    position: fixed !important;
+    inset: 0 !important;
+    width: auto !important; height: auto !important;
+    min-width: 0 !important; min-height: 0 !important;
+    max-width: none !important; max-height: none !important;
+    margin: 0 !important; border-radius: 0 !important; border-width: 0 !important;
+    box-sizing: border-box;
 }
 .chat-container.voice-screen-open > :not(.voice-scene) { display: none !important; }
 .voice-call-error {
