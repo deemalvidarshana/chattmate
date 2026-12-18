@@ -32,7 +32,7 @@ from app.models.user import User
 from app.repositories.ai_config import AIConfigRepository
 from app.repositories.widget import WidgetRepository
 from app.repositories.agent_shopify_config_repository import AgentShopifyConfigRepository
-from app.core.security import decrypt_api_key
+from app.core.security import decrypt_api_key, create_widget_resume_token, verify_widget_resume_token
 from app.repositories.session_to_agent import SessionToAgentRepository
 from app.repositories.chat import ChatRepository
 from app.repositories.customer import CustomerRepository
@@ -80,6 +80,20 @@ logger = get_logger(__name__)
 # Rating feedback comes from an anonymous widget visitor and is stored, shown
 # to agents and copied onto the linked ticket's activity feed — bound it.
 MAX_RATING_FEEDBACK_LENGTH = 2000
+WIDGET_NEW_CHAT_DESCRIPTION = "Visitor started a new chat"
+
+
+def _resumable_widget_session(session_repo, session_id, customer_id, agent_id, org_id, channel):
+    if not session_id:
+        return None
+    latest = session_repo.get_latest_customer_session(
+        customer_id, agent_id, organization_id=org_id, channel=channel,
+    )
+    if (latest and str(latest.session_id) == session_id
+            and latest.status == SessionStatus.CLOSED
+            and latest.end_chat_description != WIDGET_NEW_CHAT_DESCRIPTION):
+        return latest
+    return None
 
 # Active voice relays keyed by the already-authenticated widget Socket.IO sid.
 # Audio intentionally shares the same transport as chat: the production proxy
@@ -344,7 +358,7 @@ async def widget_connect(sid, environ, auth):
     db = None
     try:
        
-        logger.info(f"Widget client connected: {auth}")
+        logger.info("Widget client connected")
         # Authenticate using conversation token from Authorization header
         widget_id, org_id, customer_id, conversation_token = await authenticate_socket_conversation_token(sid, auth)
         
@@ -383,27 +397,33 @@ async def widget_connect(sid, environ, auth):
             agent_id=widget.agent_id
         )
               
+        shopify_config = AgentShopifyConfigRepository(db).get_agent_shopify_config(str(widget.agent_id))
+        widget_channel = 'shopify' if shopify_config and shopify_config.enabled else 'web'
+        resume_token = (auth or {}).get('resume_token')
+        resume_id = verify_widget_resume_token(resume_token, widget_id, customer_id)
+        resumed_closed = False
+        new_resume_token = None
         if active_session:
             session_id = str(active_session.session_id)
-            logger.debug(f"Active session: {session_id}")  
+        elif _resumable_widget_session(
+            session_repo, resume_id, customer_id, widget.agent_id, org_id, widget_channel,
+        ):
+            # Viewing history is not a new message. Leave it CLOSED until the
+            # visitor actually sends something so analytics stay unchanged.
+            session_id = resume_id
+            resumed_closed = True
         else:
-            # Create new session if none exists. Stamp the channel now, the way
-            # the messaging channels do: an agent wired to a Shopify store is
-            # serving that storefront, and the inbox labels the conversation
-            # accordingly. Still a widget surface — see WIDGET_CHANNELS.
-            new_session_id = str(uuid.uuid4())
-            shopify_config = AgentShopifyConfigRepository(db).get_agent_shopify_config(
-                str(widget.agent_id)
-            )
+            session_id = str(uuid.uuid4())
             session_repo.create_session(
-                session_id=new_session_id,
+                session_id=session_id,
                 agent_id=widget.agent_id,
                 customer_id=customer_id,
                 organization_id=org_id,
-                channel='shopify' if shopify_config and shopify_config.enabled else 'web'
+                channel=widget_channel,
             )
-            session_id = new_session_id
-            logger.debug(f"New session: {session_id}")
+            # Issue proof on creation, never merely because a caller supplied
+            # an email and received a conversation token for an existing chat.
+            new_resume_token = create_widget_resume_token(widget_id, customer_id, session_id)
 
         # Join the room using session_id
         await sio.enter_room(sid, session_id, namespace='/widget')
@@ -444,6 +464,8 @@ async def widget_connect(sid, environ, auth):
             'agent_id': str(widget.agent_id),
             'customer_id': customer_id,
             'session_id': session_id,
+            'widget_channel': widget_channel,
+            'resumed_closed': resumed_closed,
             'ai_config': ai_config_snapshot,
             'conversation_token': conversation_token,
             # Add rate limiting settings
@@ -470,11 +492,14 @@ async def widget_connect(sid, environ, auth):
         logger.info(f"Widget client connected: {sid} joined room: {session_id}")
         
         # Send session_id back to client immediately so it can be used for end_chat
-        await sio.emit('session_initialized', {
+        initialized = {
             'session_id': session_id,
             'customer_id': customer_id,
-            'agent_id': str(widget.agent_id)
-        }, to=sid, namespace='/widget')
+            'agent_id': str(widget.agent_id),
+        }
+        if new_resume_token:
+            initialized['resume_token'] = new_resume_token
+        await sio.emit('session_initialized', initialized, to=sid, namespace='/widget')
 
         return True
 
@@ -592,8 +617,17 @@ async def handle_widget_chat(sid, data):
             agent_id=session['agent_id']
         )
 
-        # Check message limit from session
-        if HAS_ENTERPRISE and session.get('message_limit_reached') and active_session and active_session.user_id is None:
+        if not active_session:
+            candidate = _resumable_widget_session(
+                session_repo, session_id, customer_id, session['agent_id'], org_id,
+                session.get('widget_channel', 'web'),
+            )
+        else:
+            candidate = active_session
+
+        # Check the limit before reopening; existing human chats remain exempt.
+        if (HAS_ENTERPRISE and session.get('message_limit_reached')
+                and candidate and candidate.user_id is None):
             logger.error(f"Message limit reached")
             await sio.emit('error', {
                     'error': 'Unable to process your message. Please contact support.',
@@ -602,25 +636,12 @@ async def handle_widget_chat(sid, data):
             return
 
         if not active_session:
-            # Check if there's a closed session that can be reopened
-            latest_session = session_repo.get_latest_customer_session(
-                customer_id=customer_id
-            )
-            
-            if latest_session and latest_session.status == SessionStatus.CLOSED:
-                # Reopen the closed session if it matches the current session ID
-                if str(latest_session.session_id) == session_id:
-                    success = session_repo.reopen_closed_session(session_id)
-                    if success:
-                        # Refresh the session data
-                        active_session = session_repo.get_session(session_id)
-                        logger.info(f"Reopened closed session {session_id} for customer {customer_id}")
-                    else:
-                        raise ValueError("Failed to reopen closed session")
-                else:
-                    raise ValueError("Session mismatch")
-            else:
-                raise ValueError("No active session found")
+            if not candidate:
+                raise ValueError("No matching session to reopen")
+            if not session_repo.reopen_closed_session(session_id):
+                raise ValueError("Failed to reopen closed session")
+            active_session = session_repo.get_session(session_id)
+            logger.info("Reopened widget session %s", session_id)
         
         if str(active_session.session_id) != session_id:
             raise ValueError("Session mismatch")
@@ -1095,8 +1116,14 @@ async def get_widget_chat_history(sid):
             agent_id=session['agent_id']
         )
 
-        if not active_session:
-            logger.info("No active session found, returning empty history")
+        if not active_session and session.get('resumed_closed'):
+            active_session = _resumable_widget_session(
+                session_repo, session['session_id'], customer_id, session['agent_id'], org_id,
+                session.get('widget_channel', 'web'),
+            )
+
+        if not active_session or str(active_session.session_id) != session.get('session_id'):
+            logger.info("No matching widget session found, returning empty history")
             await sio.emit('chat_history', {
                 'messages': [],
                 'type': 'chat_history'
@@ -1197,7 +1224,10 @@ async def handle_end_chat(sid, data):
         session_id = session.get('session_id')
         reason = data.get('reason') if isinstance(data, dict) else None
         description = data.get('description') if isinstance(data, dict) else None
-        
+        starts_new = isinstance(data, dict) and data.get('new_chat') is True and reason == 'CUSTOMER_REQUEST'
+        if starts_new:
+            description = WIDGET_NEW_CHAT_DESCRIPTION
+
         if not session_id:
             logger.error(f"No session_id in session data for sid {sid}")
             return
@@ -1209,7 +1239,8 @@ async def handle_end_chat(sid, data):
             closed = session_repo.close_session(
                 session_id=session_id,
                 reason=reason,
-                description=description
+                description=description,
+                **({'preserve_closed_outcome': True} if starts_new else {}),
             )
             # close_session swallows its own errors and returns False (an invalid
             # end-chat reason does exactly that). Confirming regardless would tell the
@@ -1714,6 +1745,19 @@ async def handle_get_workflow_state(sid):
             customer_id=customer_id
         )
         
+        if not active_session and session.get('resumed_closed'):
+            if _resumable_widget_session(
+                session_repo, session_id, customer_id, session['agent_id'], org_id,
+                session.get('widget_channel', 'web'),
+            ):
+                # Continue through the composer, not by replaying workflow nodes
+                # or reopening a conversation just because a page was viewed.
+                await sio.emit('workflow_state', {
+                    'type': 'ready', 'session_id': session_id, 'has_history': True,
+                    'button_text': 'Continue Conversation',
+                }, room=sid, namespace='/widget')
+                return
+
         if not active_session:
             raise ValueError("No active session found")
 

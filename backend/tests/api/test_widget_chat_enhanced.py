@@ -518,7 +518,8 @@ class TestGetWidgetChatHistory:
             "widget_id": str(test_widget.id),
             "org_id": str(test_widget.organization_id),
             "customer_id": str(test_customer.id),
-            "agent_id": str(test_widget.agent_id)
+            "agent_id": str(test_widget.agent_id),
+            "session_id": str(test_session.session_id),
         }
         monkeypatch.setattr(
             widget_chat,

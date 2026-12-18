@@ -58,6 +58,8 @@ export function useWidgetSocket() {
         widgetIdAuth = widgetId
     }
 
+    const getResumeKey = () => widgetIdAuth ? 'cm-resume:' + widgetIdAuth : null
+
     const initializeSocket = (sessionId: string) => {
         // Use passed token first, then stored token, then localStorage
         const token = widgetToken || localStorage.getItem('ctid')
@@ -69,6 +71,13 @@ export function useWidgetSocket() {
         }
         if (widgetIdAuth) {
             auth.widget_id = widgetIdAuth
+        }
+        const resumeKey = getResumeKey()
+        try {
+            const resume = resumeKey && localStorage.getItem(resumeKey)
+            if (resume) auth.resume_token = resume
+        } catch {
+            // Storage can be unavailable in privacy-restricted embeds.
         }
         // Host page embedding the widget, recorded server-side on lead capture
         // (lead_source.page_url). The widget runs in a srcdoc iframe, so the parent
@@ -234,6 +243,14 @@ export function useWidgetSocket() {
         })
 
         socket.on('session_initialized', (data) => {
+            if (resumeKey && typeof data.resume_token === 'string') {
+                try {
+                    localStorage.setItem(resumeKey, data.resume_token)
+                } catch {
+                    // Keep automatic reconnect working for this page.
+                }
+                auth.resume_token = data.resume_token
+            }
             // Capture session_id immediately upon connection
             if (data.session_id) {
                 console.log('Initialized session_id from session_initialized:', data.session_id)
@@ -577,10 +594,8 @@ export function useWidgetSocket() {
     /**
      * Close the current session server-side and reset local conversation state.
      *
-     * History is scoped to the ACTIVE session (see get_chat_history), so closing it
-     * is what makes the next conversation genuinely new rather than a reload of the
-     * old one. Resolves when the server confirms, or after a short grace period so a
-     * dropped confirmation can't leave the visitor staring at a dead button.
+     * Start over only after the server acknowledges the old conversation ended.
+     * On failure keep the existing conversation and its resume proof intact.
      */
     const resetConversationState = () => {
         messages.value = []
@@ -596,26 +611,32 @@ export function useWidgetSocket() {
     // the column is an enum, and an unknown value makes close_session roll back and
     // silently leave the session open.
     const endChat = (reason = 'CUSTOMER_REQUEST'): Promise<void> => {
-        return new Promise((resolve) => {
-            if (!socket || !socket.connected) {
-                // Nothing to close server-side from here; still clear locally so the
-                // control does something visible rather than appearing broken.
-                resetConversationState()
-                resolve()
+        return new Promise((resolve, reject) => {
+            const currentSocket = socket
+            if (!currentSocket?.connected) {
+                reject(new Error('Widget is disconnected'))
                 return
             }
-            let settled = false
-            const finish = () => {
-                if (settled) return
-                settled = true
+            const sessionId = currentSessionId.value
+            const finish = (data: { session_id?: string }) => {
+                if (!sessionId || data.session_id !== sessionId) return
                 clearTimeout(timer)
-                socket?.off('chat_ended', finish)
+                currentSocket.off('chat_ended', finish)
+                const key = getResumeKey()
+                try {
+                    if (key) localStorage.removeItem(key)
+                } catch {
+                    // The server has already marked the old session as reset.
+                }
                 resetConversationState()
                 resolve()
             }
-            const timer = setTimeout(finish, 3000)
-            socket.on('chat_ended', finish)
-            socket.emit('end_chat', { reason })
+            const timer = setTimeout(() => {
+                currentSocket.off('chat_ended', finish)
+                reject(new Error('Could not confirm the old chat ended'))
+            }, 3000)
+            currentSocket.on('chat_ended', finish)
+            currentSocket.emit('end_chat', { reason, new_chat: true })
         })
     }
 

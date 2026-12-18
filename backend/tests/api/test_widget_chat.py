@@ -28,7 +28,7 @@ from app.core.security import encrypt_api_key
 from uuid import UUID, uuid4
 from tests.conftest import engine, TestingSessionLocal, create_tables, Base
 from app.models.session_to_agent import SessionStatus, SessionToAgent
-from app.models.workflow import Workflow
+from app.models.workflow import Workflow, WorkflowStatus
 from app.models.workflow_node import WorkflowNode, NodeType
 from app.models.workflow_connection import WorkflowConnection
 from app.models.rating import Rating
@@ -113,7 +113,7 @@ def test_workflow(db, test_agent) -> Workflow:
         name="Test Workflow",
         description="Test workflow description",
         organization_id=test_agent.organization_id,
-        is_active=True
+        status=WorkflowStatus.PUBLISHED,
     )
     db.add(workflow)
     db.commit()
@@ -1525,3 +1525,92 @@ class TestComplexScenarios:
             assert response_data['product_id'] == "123"
             assert response_data['product_title'] == "Test Product"
             assert response_data['product_price'] == "29.99"
+
+@pytest.mark.parametrize("mode", ["original_browser", "inactivity", "no_proof", "different_widget", "new_chat"])
+@pytest.mark.asyncio
+async def test_return_to_closed_widget_chat(
+    mode, db, test_widget, test_ai_config, test_customer, test_workflow, mock_sio, monkeypatch,
+):
+    from app.api import widget_chat
+    from app.core.security import create_widget_resume_token
+    from app.repositories.session_to_agent import SessionToAgentRepository
+
+    repo = SessionToAgentRepository(db)
+    old_id = uuid4()
+    repo.create_session(
+        session_id=old_id, agent_id=test_widget.agent_id,
+        customer_id=test_customer.id, organization_id=test_widget.organization_id,
+    )
+    existing = repo.get_session(old_id)
+    existing.workflow_id = test_workflow.id
+    db.commit()
+    assert repo.close_session(
+        old_id,
+        reason="ISSUE_RESOLVED" if mode == "inactivity" else "TASK_COMPLETED",
+        description="Inactive for more than one day" if mode == "inactivity" else None,
+    )
+    old_closed_at = repo.get_session(old_id).closed_at
+    if mode == "new_chat":
+        assert repo.close_session(
+            old_id, reason="CUSTOMER_REQUEST",
+            description=widget_chat.WIDGET_NEW_CHAT_DESCRIPTION,
+            preserve_closed_outcome=True,
+        )
+        assert repo.get_session(old_id).end_chat_reason.value == "TASK_COMPLETED"
+        assert repo.get_session(old_id).closed_at == old_closed_at
+
+    auth = {
+        "conversation_token": "test-token",
+        "resume_token": create_widget_resume_token(
+            str(uuid4()) if mode == "different_widget" else str(test_widget.id),
+            str(test_customer.id), str(old_id),
+        ),
+    }
+    if mode == "no_proof":
+        auth.pop("resume_token")
+    monkeypatch.setattr(widget_chat, "sio", mock_sio)
+    monkeypatch.setattr(widget_chat, "get_db", lambda: iter([db]))
+    monkeypatch.setattr(widget_chat, "authenticate_socket_conversation_token", AsyncMock(
+        return_value=(test_widget.id, test_widget.organization_id,
+                      str(test_customer.id), "test-token"),
+    ))
+
+    assert await widget_chat.widget_connect("sid", {}, auth)
+    connected = next(c.args[1] for c in mock_sio.emit.await_args_list
+                     if c.args[0] == "session_initialized")
+    assert repo.get_session(old_id).status == SessionStatus.CLOSED
+    assert repo.get_session(old_id).closed_at == old_closed_at
+    if mode in ("original_browser", "inactivity"):
+        assert connected["session_id"] == str(old_id)
+        assert "resume_token" not in connected
+        saved = mock_sio.save_session.await_args.args[1]
+        mock_sio.get_session.return_value = saved
+        with patch.object(widget_chat.ChatRepository, "get_session_history", new_callable=AsyncMock) as history:
+            history.return_value = []
+            await widget_chat.get_widget_chat_history("sid")
+            history.assert_awaited_once_with(session_id=old_id)
+        assert repo.get_session(old_id).status == SessionStatus.CLOSED
+        service = MagicMock()
+        service.handle_workflow_chat = AsyncMock(return_value=None)
+        monkeypatch.setattr(widget_chat, "WorkflowChatService", lambda _db: service)
+        monkeypatch.setattr(widget_chat, "notify_new_chat", AsyncMock())
+        with patch.object(widget_chat.ChatRepository, "has_customer_messages", return_value=True):
+            await widget_chat.handle_widget_chat.__wrapped__("sid", {"message": "One more question"})
+        assert service.handle_workflow_chat.await_args.kwargs["session_id"] == str(old_id)
+        assert repo.get_session(old_id).status == SessionStatus.OPEN
+        assert repo.get_session(old_id).closed_at is None
+        widget_chat.notify_new_chat.assert_not_awaited()
+    else:
+        assert connected["session_id"] != str(old_id)
+        assert connected["resume_token"]
+
+
+def test_widget_resume_proof_is_bound_to_customer_and_not_an_auth_token():
+    from app.core.security import (
+        create_widget_resume_token, verify_conversation_token, verify_widget_resume_token,
+    )
+    widget_id, customer_id, session_id = (str(uuid4()) for _ in range(3))
+    token = create_widget_resume_token(widget_id, customer_id, session_id)
+    assert verify_widget_resume_token(token, widget_id, customer_id) == session_id
+    assert verify_widget_resume_token(token, widget_id, str(uuid4())) is None
+    assert verify_conversation_token(token) is None
