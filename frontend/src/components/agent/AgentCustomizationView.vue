@@ -18,6 +18,7 @@ limitations under the License.
 import { ref, watch, onMounted, computed, onUnmounted, nextTick } from 'vue'
 import type { AgentWithCustomization, AgentCustomization, ChatStyle } from '@/types/agent'
 import { agentService } from '@/services/agent'
+import { toast } from 'vue-sonner'
 import WebFont from 'webfontloader'
 import { useSubscriptionStorage } from '@/utils/storage'
 import { useEnterpriseFeatures } from '@/composables/useEnterpriseFeatures'
@@ -285,11 +286,9 @@ const fontPresets = [
 
 // Save state management
 const isSaving = ref(false)
-const saveMessage = ref<{ type: 'success' | 'error', text: string } | null>(null)
 
 const handleSave = async () => {
     isSaving.value = true
-    saveMessage.value = null
     
     try {
         const { allow_attachments, ...updatedCustomization } = await agentService.updateCustomization(
@@ -306,19 +305,16 @@ const handleSave = async () => {
         emit('preview', updatedCustomization)
         emit('settings-saved', updatedCustomization, allow_attachments)
         
-        // Show success message
-        saveMessage.value = { type: 'success', text: 'Customization saved successfully!' }
-        
-        // Auto-hide success message after 3 seconds
-        setTimeout(() => {
-            saveMessage.value = null
-        }, 3000)
+        toast.success('Customization saved successfully!', {
+            duration: 4000,
+            closeButton: true
+        })
     } catch (error) {
         console.error('Failed to update customization:', error)
-        saveMessage.value = { 
-            type: 'error', 
-            text: error instanceof Error ? error.message : 'Failed to save customization. Please try again.' 
-        }
+        toast.error(error instanceof Error ? error.message : 'Failed to save customization. Please try again.', {
+            duration: 4000,
+            closeButton: true
+        })
     } finally {
         isSaving.value = false
     }
@@ -1092,15 +1088,6 @@ const isSectionExpanded = (sectionId: string) => {
         </div>
 
         <div class="button-group">
-            <!-- Save Message -->
-            <div v-if="saveMessage" class="save-message" :class="saveMessage.type">
-                <font-awesome-icon 
-                    :icon="saveMessage.type === 'success' ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-exclamation'" 
-                    class="message-icon"
-                />
-                <span>{{ saveMessage.text }}</span>
-            </div>
-            
             <div class="button-actions">
                 <button class="cancel-button" @click="emit('cancel')" :disabled="isSaving">Cancel</button>
                 <button class="save-button" @click="handleSave" :disabled="isSaving">
@@ -1649,45 +1636,6 @@ const isSectionExpanded = (sectionId: string) => {
     background: transparent;
     margin-top: auto;
     flex-shrink: 0;
-}
-
-/* Save Message Styles */
-.save-message {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-md);
-    font-size: var(--text-sm);
-    font-weight: 500;
-    animation: slideIn 0.3s ease-out;
-}
-
-@keyframes slideIn {
-    from {
-        opacity: 0;
-        transform: translateY(-10px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-.save-message.success {
-    background: color-mix(in srgb, var(--success-color) 10%, transparent);
-    color: var(--success-color);
-    border: 1px solid color-mix(in srgb, var(--success-color) 30%, transparent);
-}
-
-.save-message.error {
-    background: color-mix(in srgb, var(--error-color) 10%, transparent);
-    color: var(--error-color);
-    border: 1px solid color-mix(in srgb, var(--error-color) 30%, transparent);
-}
-
-.message-icon {
-    font-size: 1rem;
 }
 
 /* Button Actions */
