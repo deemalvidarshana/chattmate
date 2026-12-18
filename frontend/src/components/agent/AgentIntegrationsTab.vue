@@ -1224,4 +1224,17 @@ input:checked + .slider:before {
   opacity: 0.7;
   cursor: not-allowed;
 }
+
+@media (max-width: 640px) {
+  .integrations-tab { padding-inline: 12px; min-width: 0; }
+  .detail-section, .integration-section, .ticket-toggle { padding: 12px; }
+  .integration-head, .form-actions, .channel-options, .channel-options-form { flex-wrap: wrap; gap: 8px; }
+  .integration-head-left { flex: 1 1 100%; align-items: flex-start; }
+  .integration-title, .integration-desc, .msg-name, .channel-name, .shopify-error { overflow-wrap: anywhere; }
+  .integration-badge, .switch, .msg-toggle { flex-shrink: 0; }
+  .msg-row { gap: 8px; padding-inline: 8px; }
+  .msg-info { flex-wrap: wrap; gap: 4px; }
+  .form-group select { min-width: 0; max-width: 100%; font-size: 16px; }
+  .connect-btn, .save-config-btn, .add-channel-btn { min-height: 44px; }
+}
 </style> 

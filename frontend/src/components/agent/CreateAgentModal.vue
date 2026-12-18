@@ -355,4 +355,14 @@ input:focus {
         flex: 1;
     }
 }
+
+@media (max-width: 640px) {
+  .modal-overlay { padding: 12px; }
+  .modal-content { width: 100%; min-width: 0; max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .modal-header, .modal-body { padding-inline: 14px; }
+  .mode-details { min-width: 0; overflow-wrap: anywhere; }
+  .form-group input, .form-group textarea, .form-group select { min-width: 0; max-width: 100%; font-size: 16px; }
+  .form-actions { flex-wrap: wrap; gap: 8px; }
+  .form-actions button { flex: 1 1 auto; min-height: 44px; }
+}
 </style> 

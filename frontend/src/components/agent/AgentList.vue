@@ -1272,4 +1272,20 @@ const getOrbStyle = (agent: Agent): Record<string, string> => {
 .upgrade-button.primary:hover { opacity: 0.88; transform: translateY(-1px); }
 .upgrade-button.secondary { background: var(--o06); color: var(--text3); border: 1px solid var(--o10); }
 .upgrade-button.secondary:hover { background: var(--o10); color: var(--text); }
+
+@media (max-width: 640px) {
+  .agent-list { min-width: 0; padding: 12px; }
+  .resume-banner, .resume-actions { flex-wrap: wrap; }
+  .list-header { gap: 10px; }
+  .create-agent-button { min-height: 44px; }
+  .search-input { font-size: 16px; }
+  .agents-grid, .agent-card, .card-actions { min-width: 0; }
+  .agent-card { padding: 14px; }
+  .card-top, .badges-row, .stats-row { gap: 8px; }
+  .stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat-label, .agent-description, .resume-title { overflow-wrap: anywhere; }
+  .btn-configure, .btn-copy-widget { min-height: 44px; }
+  .upgrade-modal { max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .upgrade-modal-footer { flex-wrap: wrap; }
+}
 </style>

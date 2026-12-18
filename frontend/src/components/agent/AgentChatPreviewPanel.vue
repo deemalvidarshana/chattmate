@@ -1749,4 +1749,13 @@ const handleInitiationClick = () => {
 .initiation-close::after {
     transform: rotate(-45deg);
 }
+
+@media (max-width: 640px) {
+  .chat-container { width: 100%; max-width: 100%; min-width: 0; }
+  .chat-panel, .header-content, .header-info, .message-input, .email-input, .welcome-input-container, .welcome-message-input { min-width: 0; max-width: 100%; }
+  .header-info h3, .welcome-title, .message-bubble, .initiation-message-text { overflow-wrap: anywhere; }
+  .message-input input, .email-input input, .welcome-message-field, .ask-anything-field { min-width: 0; font-size: 16px; }
+  .welcome-content, .welcome-input-section, .disabled-content { min-width: 0; max-width: 100%; }
+  .chat-initiation-message { max-width: min(240px, 80%); }
+}
 </style>

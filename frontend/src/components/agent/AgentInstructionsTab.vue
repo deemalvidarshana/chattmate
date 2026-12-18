@@ -1151,4 +1151,16 @@ input:checked + .slider:before {
   color: var(--text-color);
   border-color: var(--text-muted);
 }
+
+@media (max-width: 640px) {
+  .instructions-tab { padding-inline: 12px; min-width: 0; }
+  .detail-section, .transfer-section, .rating-toggle { padding: 12px; }
+  .instructions-header { flex-wrap: wrap; gap: 8px; }
+  .ai-generate-button, .save-button { min-height: 44px; }
+  .instructions-textarea, .form-input, .ai-prompt-textarea { min-width: 0; max-width: 100%; font-size: 16px; }
+  .group-item, .channel-note { overflow-wrap: anywhere; }
+  .switch { flex-shrink: 0; }
+  .ai-prompt-content, .upgrade-modal { width: 100%; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .ai-prompt-actions, .upgrade-modal-footer { flex-wrap: wrap; }
+}
 </style> 

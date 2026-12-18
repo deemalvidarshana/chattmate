@@ -861,4 +861,13 @@ onMounted(() => {
     flex-wrap: wrap;
   }
 }
+
+@media (max-width: 640px) {
+  .workflow-tab { padding-inline: 12px; min-width: 0; }
+  .workflow-card, .create-form-container, .no-workflow-container { padding: 12px; }
+  .wf-header, .workflow-main, .workflow-meta, .workflow-actions, .form-actions { flex-wrap: wrap; gap: 8px; }
+  .workflow-name, .workflow-description { overflow-wrap: anywhere; }
+  .form-input, .form-textarea { max-width: 100%; font-size: 16px; }
+  .workflow-actions button, .form-actions button, .create-workflow-button { min-height: 44px; }
+}
 </style> 

@@ -646,4 +646,14 @@ const { data } = await response.json();
     height: 350px;
   }
 }
+
+@media (max-width: 640px) {
+  .widget-tab { padding-inline: 12px; min-width: 0; }
+  .widget-info, .info-box { padding: 12px; }
+  .step-header { gap: 8px; }
+  .step-title, .step-description, .info-content { min-width: 0; overflow-wrap: anywhere; }
+  .code-block, .code-block pre, .widget-code-section, .iframe-preview-container { min-width: 0; max-width: 100%; }
+  .code-block .copy-button { max-width: 100%; }
+  .iframe-preview { width: 100%; }
+}
 </style> 
