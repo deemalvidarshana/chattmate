@@ -2001,3 +2001,202 @@
 .pf-shell .top-org-count { text-align: right; }
 .pf-shell .top-org-count strong { display: block; font-size: 13px; }
 .pf-shell .top-org-count small { font-size: 9.5px; color: var(--muted); }
+
+
+/* Narrow platform console: preserve the desktop layout and keep wide data
+   surfaces scrollable inside their own panels instead of widening the page. */
+@media (max-width: 900px) {
+  .pf-shell .pf-page,
+  .pf-shell .pf-page-head > *,
+  .pf-shell .pf-page .panel,
+  .pf-shell .table-wrap {
+    min-width: 0;
+  }
+
+  .pf-shell .table-wrap {
+    max-width: 100%;
+    overscroll-behavior-inline: contain;
+  }
+
+  .pf-shell .feature-matrix.is-editing .table-wrap {
+    overflow-x: auto;
+  }
+
+  .pf-shell .pf-sidebar {
+    max-width: calc(100vw - 32px);
+  }
+}
+
+@media (max-width: 640px) {
+  .pf-shell .pf-topbar {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+
+  .pf-shell .pf-search {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+
+  .pf-shell .pf-search input {
+    width: 100%;
+    font-size: 16px;
+  }
+
+  .pf-shell .pf-hamburger {
+    width: 44px;
+    height: 44px;
+  }
+
+  .pf-shell .pf-top-actions {
+    flex: 0 0 auto;
+    gap: 6px;
+  }
+
+  .pf-shell .pf-page {
+    padding-inline: clamp(12px, 4vw, 24px);
+  }
+
+  .pf-shell .pf-page-head > *,
+  .pf-shell .panel-heading > *,
+  .pf-shell .org-hero > *,
+  .pf-shell .tab-content-head > *,
+  .pf-shell .billing-table-header > *,
+  .pf-shell .usage-header-actions > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pf-shell .heading-actions,
+  .pf-shell .table-toolbar,
+  .pf-shell .toolbar-actions,
+  .pf-shell .org-actions,
+  .pf-shell .quick-actions {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .pf-shell .table-toolbar .search-box,
+  .pf-shell .toolbar-actions .filter-select,
+  .pf-shell .heading-actions .filter-select,
+  .pf-shell .org-actions .filter-select {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .pf-shell .filter-select select,
+  .pf-shell .search-box input {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .pf-shell .panel-heading {
+    flex-wrap: wrap;
+  }
+
+  .pf-shell .service-grid,
+  .pf-shell .count-grid,
+  .pf-shell .plan-grid,
+  .pf-shell .backup-top-grid,
+  .pf-shell .billing-business-grid,
+  .pf-shell .analytics-main-grid,
+  .pf-shell .analytics-secondary-grid,
+  .pf-shell .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pf-shell .tabs {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  .pf-shell .tabs > button {
+    flex-shrink: 0;
+  }
+
+  .pf-shell .audit-row {
+    flex-wrap: wrap;
+  }
+
+  .pf-shell .audit-row .grow {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pf-shell .audit-meta {
+    min-width: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .pf-shell .pf-drawer-head,
+  .pf-shell .pf-drawer-body,
+  .pf-shell .pf-drawer-footer,
+  .pf-shell .pf-modal-head,
+  .pf-shell .pf-modal-body,
+  .pf-shell .pf-modal-footer {
+    padding-inline: 14px;
+  }
+
+  .pf-shell .pf-drawer-head > div,
+  .pf-shell .pf-modal-head > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pf-shell .pf-modal-footer > button,
+  .pf-shell .pf-drawer-footer > button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  /* These dialog nodes are teleported outside the platform shell. */
+  .pf-modal-backdrop {
+    padding: 12px;
+    place-items: safe center;
+  }
+
+  .pf-modal-backdrop > .pf-modal {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 14px;
+    gap: 14px;
+  }
+
+  .pf-modal-backdrop .pf-modal-head > div,
+  .pf-modal-backdrop .pf-choice-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pf-modal-backdrop .pf-choice-title,
+  .pf-modal-backdrop .pf-modal-summary > div {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .pf-modal-backdrop .pf-modal-foot > button {
+    flex: 1 1 auto;
+    min-height: 44px;
+    height: auto;
+    padding-block: 8px;
+  }
+}
+
+@media (max-width: 380px) {
+  .pf-shell .analytics-kpis,
+  .pf-shell .ring-grid.two-rings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pf-shell .ai-step {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .pf-shell .ai-key-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
