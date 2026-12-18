@@ -16,7 +16,7 @@ limitations under the License.
 
 <script setup lang="ts">
 import ScalemiqLogo from '@/components/common/ScalemiqLogo.vue'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { authService } from '@/services/auth'
 import { resolveLandingRoute } from '@/router/landing'
@@ -41,6 +41,8 @@ const email = ref('')
 const password = ref('')
 const error = ref('')
 const isLoading = ref(false)
+const forgotPasswordLink = ref<HTMLAnchorElement | null>(null)
+const recoveryHeading = ref<HTMLHeadingElement | null>(null)
 
 // Password recovery is a core capability, not an enterprise add-on. It used to
 // be initialised only when the enterprise module was present — and since that
@@ -49,7 +51,7 @@ const isLoading = ref(false)
 // self-serve way back into their account. The backing endpoints now ship in the
 // open-source API, so this loads unconditionally and the ?? fallbacks that
 // stood in for the missing module are gone with it.
-const showForgotPasswordModal = ref(false)
+const showPasswordRecovery = ref(false)
 const {
     isLoading: isForgotPasswordLoading,
     error: forgotPasswordError,
@@ -268,29 +270,35 @@ const navigateToSignup = () => {
     }
 }
 
-const openForgotPasswordModal = () => {
+const openPasswordRecovery = async () => {
     resetForgotPasswordForm()
-    showForgotPasswordModal.value = true
+    showPasswordRecovery.value = true
+    await nextTick()
+    recoveryHeading.value?.focus()
 }
 
-const closeForgotPasswordModal = () => {
-    showForgotPasswordModal.value = false
+const closePasswordRecovery = async () => {
+    showPasswordRecovery.value = false
     resetForgotPasswordForm()
+    await nextTick()
+    forgotPasswordLink.value?.focus()
 }
 
 const handleRequestPasswordReset = async () => {
-    const success = await requestPasswordReset()
-    // Keep modal open to proceed to step 2
+    if (await requestPasswordReset()) {
+        await nextTick()
+        recoveryHeading.value?.focus()
+    }
 }
 
 const handleVerifyAndResetPassword = async () => {
     const success = await verifyAndResetPassword()
     if (success) {
-        // Wait a moment to show success message, then close modal
+        const resetEmail = forgotPasswordEmail.value
         setTimeout(() => {
-            closeForgotPasswordModal()
-            // Optionally pre-fill the email in login form
-            email.value = forgotPasswordEmail.value
+            if (!showPasswordRecovery.value || !forgotPasswordSuccess.value) return
+            email.value = resetEmail
+            void closePasswordRecovery()
         }, 2000)
     }
 }
@@ -305,181 +313,183 @@ const handleVerifyAndResetPassword = async () => {
                 </router-link>
             </header>
             <div class="form-panel">
-                <h1 class="auth-title">Welcome back</h1>
-                <p class="auth-sub">Use your work email to sign in.</p>
+                <template v-if="!showPasswordRecovery">
+                    <h1 class="auth-title">Welcome back</h1>
+                    <p class="auth-sub">Use your work email to sign in.</p>
 
-                <form @submit.prevent="handleLogin" class="auth-form">
-                    <div class="field">
-                        <label for="email">Email</label>
-                        <input id="email" name="email" v-model="email" type="email" required placeholder="you@company.com" autocomplete="email" />
-                    </div>
+                    <form @submit.prevent="handleLogin" class="auth-form">
+                        <div class="field">
+                            <label for="email">Email</label>
+                            <input id="email" name="email" v-model="email" type="email" required placeholder="you@company.com" autocomplete="email" />
+                        </div>
 
-                    <div class="field">
-                        <label for="password">Password</label>
-                        <input id="password" name="password" v-model="password" type="password" required placeholder="••••••••" autocomplete="current-password" />
-                    </div>
+                        <div class="field">
+                            <label for="password">Password</label>
+                            <input id="password" name="password" v-model="password" type="password" required placeholder="••••••••" autocomplete="current-password" />
+                        </div>
 
-                    <div v-if="error" class="auth-error" role="alert">
-                        {{ error }}
-                        <button v-if="needsVerification && resendState !== 'sent'" type="button"
-                                class="inline-action" :disabled="resendState === 'sending'"
-                                @click="resendVerification">
-                            {{ resendState === 'sending' ? 'Sending…' : 'Resend verification email' }}
+                        <div v-if="error" class="auth-error" role="alert">
+                            {{ error }}
+                            <button v-if="needsVerification && resendState !== 'sent'" type="button"
+                                    class="inline-action" :disabled="resendState === 'sending'"
+                                    @click="resendVerification">
+                                {{ resendState === 'sending' ? 'Sending…' : 'Resend verification email' }}
+                            </button>
+                            <span v-else-if="needsVerification" class="inline-done">
+                                Sent — check your inbox.
+                            </span>
+                        </div>
+
+                        <button type="submit" class="auth-submit" :disabled="isLoading">
+                            <span v-if="isLoading">{{ router.currentRoute.value.query.embedded === 'true' ? 'Connecting…' : 'Signing in…' }}</span>
+                            <span v-else>Sign In</span>
                         </button>
-                        <span v-else-if="needsVerification" class="inline-done">
-                            Sent — check your inbox.
-                        </span>
+                        <a ref="forgotPasswordLink" href="#" @click.prevent="openPasswordRecovery" class="forgot-link">Forgot password?</a>
+
+                        <!-- Shown unconditionally: signup is a core capability here, not
+                             an enterprise add-on. Gated on hasEnterpriseModule, this was
+                             invisible on a community build, leaving new customers with no
+                             route to create a workspace. -->
+                        <p class="signup-prompt">
+                            Don't have an account?
+                            <a href="#" @click.prevent="navigateToSignup" class="signup-link">Sign up</a>
+                        </p>
+                    </form>
+                </template>
+                <section v-else class="password-recovery" aria-labelledby="recovery-heading">
+                    <div class="recovery-header">
+                        <h1 id="recovery-heading" ref="recoveryHeading" class="auth-title" tabindex="-1">{{ forgotPasswordStep === 1 ? 'Reset Password' : 'Verify & Reset' }}</h1>
+                        <button type="button" class="close-btn" @click="closePasswordRecovery" aria-label="Back to sign in">×</button>
                     </div>
+                    <div class="recovery-body">
+                        <!-- Step 1: Request OTP -->
+                        <div v-if="forgotPasswordStep === 1" class="forgot-password-step">
+                            <p class="step-description">Enter your email address and we'll send you a verification code to reset your password.</p>
 
-                    <button type="submit" class="auth-submit" :disabled="isLoading">
-                        <span v-if="isLoading">{{ router.currentRoute.value.query.embedded === 'true' ? 'Connecting…' : 'Signing in…' }}</span>
-                        <span v-else>Sign In</span>
-                    </button>
-                    <a href="#" @click.prevent="openForgotPasswordModal" class="forgot-link">Forgot password?</a>
+                            <div class="form-group">
+                                <label for="forgot-email">Email Address</label>
+                                <div class="input-wrapper">
+                                    <input
+                                        id="forgot-email"
+                                        autocomplete="email"
+                                        v-model="forgotPasswordEmail"
+                                        type="email"
+                                        required
+                                        placeholder="Enter your email"
+                                        :disabled="isForgotPasswordLoading"
+                                    />
+                                </div>
+                            </div>
 
-                    <!-- Shown unconditionally: signup is a core capability here, not
-                         an enterprise add-on. Gated on hasEnterpriseModule, this was
-                         invisible on a community build, leaving new customers with no
-                         route to create a workspace. -->
-                    <p class="signup-prompt">
-                        Don't have an account?
-                        <a href="#" @click.prevent="navigateToSignup" class="signup-link">Sign up</a>
-                    </p>
-                </form>
+                            <div v-if="forgotPasswordError" class="error-message" role="alert">
+                                {{ forgotPasswordError }}
+                            </div>
+
+                            <div v-if="forgotPasswordSuccess" class="success-message" role="status">
+                                {{ forgotPasswordSuccess }}
+                            </div>
+
+                            <button
+                                class="modal-submit-btn"
+                                @click="handleRequestPasswordReset"
+                                :disabled="isForgotPasswordLoading || !forgotPasswordEmail"
+                            >
+                                {{ isForgotPasswordLoading ? 'Sending...' : 'Send Verification Code' }}
+                            </button>
+                        </div>
+
+                        <!-- Step 2: Verify OTP and Reset Password -->
+                        <div v-if="forgotPasswordStep === 2" class="forgot-password-step">
+                            <p class="step-description">Enter the verification code sent to your email and your new password.</p>
+
+                            <div class="form-group">
+                                <label for="forgot-otp">Verification Code</label>
+                                <div class="input-wrapper">
+                                    <input
+                                        id="forgot-otp"
+                                        autocomplete="one-time-code"
+                                        inputmode="numeric"
+                                        v-model="forgotPasswordOtp"
+                                        type="text"
+                                        required
+                                        placeholder="Enter 6-digit code"
+                                        maxlength="6"
+                                        :disabled="isForgotPasswordLoading"
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="new-password">New Password</label>
+                                <div class="input-wrapper">
+                                    <input
+                                        id="new-password"
+                                        autocomplete="new-password"
+                                        v-model="newPassword"
+                                        type="password"
+                                        required
+                                        placeholder="Enter new password"
+                                        :disabled="isForgotPasswordLoading"
+                                    />
+                                </div>
+                                <div class="password-requirements">
+                                    <p class="requirements-title">Password must include:</p>
+                                    <ul>
+                                        <li :class="{ valid: passwordValidation.hasMinLength }">At least 8 characters</li>
+                                        <li :class="{ valid: passwordValidation.hasUpperCase }">Contains an uppercase letter</li>
+                                        <li :class="{ valid: passwordValidation.hasLowerCase }">Contains a lowercase letter</li>
+                                        <li :class="{ valid: passwordValidation.hasNumber }">Contains a number</li>
+                                        <li :class="{ valid: passwordValidation.hasSpecialChar }">Contains a special character (!@#$%^&*)</li>
+                                    </ul>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="confirm-password">Confirm Password</label>
+                                <div class="input-wrapper">
+                                    <input
+                                        id="confirm-password"
+                                        autocomplete="new-password"
+                                        v-model="confirmPassword"
+                                        type="password"
+                                        required
+                                        placeholder="Confirm new password"
+                                        :disabled="isForgotPasswordLoading"
+                                    />
+                                </div>
+                            </div>
+
+                            <div v-if="forgotPasswordError" class="error-message" role="alert">
+                                {{ forgotPasswordError }}
+                            </div>
+
+                            <div v-if="forgotPasswordSuccess" class="success-message" role="status">
+                                {{ forgotPasswordSuccess }}
+                            </div>
+
+                            <div class="modal-actions">
+                                <button
+                                    class="modal-back-btn"
+                                    @click="goBackToEmailStep"
+                                    :disabled="isForgotPasswordLoading"
+                                >
+                                    Back
+                                </button>
+                                <button
+                                    class="modal-submit-btn"
+                                    @click="handleVerifyAndResetPassword"
+                                    :disabled="isForgotPasswordLoading || !forgotPasswordOtp || !newPassword || !confirmPassword"
+                                >
+                                    {{ isForgotPasswordLoading ? 'Resetting...' : 'Reset Password' }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
             </div>
             <LegalLinks />
         </main>
         <div class="auth-visual" aria-hidden="true"></div>
-
-        <!-- Forgot Password Modal -->
-        <div v-if="showForgotPasswordModal" class="modal-overlay">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2>{{ forgotPasswordStep === 1 ? 'Reset Password' : 'Verify & Reset' }}</h2>
-                    <button class="close-btn" @click="closeForgotPasswordModal" aria-label="Close">×</button>
-                </div>
-
-                <div class="modal-body">
-                    <!-- Step 1: Request OTP -->
-                    <div v-if="forgotPasswordStep === 1" class="forgot-password-step">
-                        <p class="step-description">Enter your email address and we'll send you a verification code to reset your password.</p>
-                        
-                        <div class="form-group">
-                            <label for="forgot-email">Email Address</label>
-                            <div class="input-wrapper">
-                                <input 
-                                    id="forgot-email" 
-                                    v-model="forgotPasswordEmail" 
-                                    type="email" 
-                                    required 
-                                    placeholder="Enter your email"
-                                    :disabled="isForgotPasswordLoading"
-                                />
-                            </div>
-                        </div>
-
-                        <div v-if="forgotPasswordError" class="error-message" role="alert">
-                            {{ forgotPasswordError }}
-                        </div>
-
-                        <div v-if="forgotPasswordSuccess" class="success-message" role="status">
-                            {{ forgotPasswordSuccess }}
-                        </div>
-
-                        <button 
-                            class="modal-submit-btn" 
-                            @click="handleRequestPasswordReset"
-                            :disabled="isForgotPasswordLoading || !forgotPasswordEmail"
-                        >
-                            {{ isForgotPasswordLoading ? 'Sending...' : 'Send Verification Code' }}
-                        </button>
-                    </div>
-
-                    <!-- Step 2: Verify OTP and Reset Password -->
-                    <div v-if="forgotPasswordStep === 2" class="forgot-password-step">
-                        <p class="step-description">Enter the verification code sent to your email and your new password.</p>
-                        
-                        <div class="form-group">
-                            <label for="forgot-otp">Verification Code</label>
-                            <div class="input-wrapper">
-                                <input 
-                                    id="forgot-otp" 
-                                    v-model="forgotPasswordOtp" 
-                                    type="text" 
-                                    required 
-                                    placeholder="Enter 6-digit code"
-                                    maxlength="6"
-                                    :disabled="isForgotPasswordLoading"
-                                />
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="new-password">New Password</label>
-                            <div class="input-wrapper">
-                                <input 
-                                    id="new-password" 
-                                    v-model="newPassword" 
-                                    type="password" 
-                                    required 
-                                    placeholder="Enter new password"
-                                    :disabled="isForgotPasswordLoading"
-                                />
-                            </div>
-                            <div class="password-requirements">
-                                <p class="requirements-title">Password must include:</p>
-                                <ul>
-                                    <li :class="{ valid: passwordValidation.hasMinLength }">At least 8 characters</li>
-                                    <li :class="{ valid: passwordValidation.hasUpperCase }">Contains an uppercase letter</li>
-                                    <li :class="{ valid: passwordValidation.hasLowerCase }">Contains a lowercase letter</li>
-                                    <li :class="{ valid: passwordValidation.hasNumber }">Contains a number</li>
-                                    <li :class="{ valid: passwordValidation.hasSpecialChar }">Contains a special character (!@#$%^&*)</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="confirm-password">Confirm Password</label>
-                            <div class="input-wrapper">
-                                <input 
-                                    id="confirm-password" 
-                                    v-model="confirmPassword" 
-                                    type="password" 
-                                    required 
-                                    placeholder="Confirm new password"
-                                    :disabled="isForgotPasswordLoading"
-                                />
-                            </div>
-                        </div>
-
-                        <div v-if="forgotPasswordError" class="error-message" role="alert">
-                            {{ forgotPasswordError }}
-                        </div>
-
-                        <div v-if="forgotPasswordSuccess" class="success-message" role="status">
-                            {{ forgotPasswordSuccess }}
-                        </div>
-
-                        <div class="modal-actions">
-                            <button 
-                                class="modal-back-btn" 
-                                @click="goBackToEmailStep"
-                                :disabled="isForgotPasswordLoading"
-                            >
-                                Back
-                            </button>
-                            <button 
-                                class="modal-submit-btn" 
-                                @click="handleVerifyAndResetPassword"
-                                :disabled="isForgotPasswordLoading || !forgotPasswordOtp || !newPassword || !confirmPassword"
-                            >
-                                {{ isForgotPasswordLoading ? 'Resetting...' : 'Reset Password' }}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
     </div>
 </template>
 
@@ -527,48 +537,14 @@ const handleVerifyAndResetPassword = async () => {
 }
 
 
-/* Modal Overlay */
-.modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(5,6,9,.7);
-    backdrop-filter: blur(4px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-    padding: 1rem;
+.recovery-header {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) 32px;
+    align-items: start;
+    gap: 8px;
 }
-
-.modal-content {
-    background: var(--surface);
-    border: 1px solid var(--o10);
-    border-radius: 20px;
-    width: 100%;
-    max-width: 500px;
-    max-height: 90vh;
-    overflow-y: auto;
-    box-shadow: 0 20px 50px rgba(0,0,0,.5);
-}
-
-.modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 1.5rem;
-    border-bottom: 1px solid var(--o08);
-}
-
-.modal-header h2 {
-    font-family: var(--font-display);
-    font-size: 1.25rem;
-    font-weight: 600;
-    margin: 0;
-    color: var(--text);
-}
+.recovery-header .auth-title { grid-column: 2; }
+.recovery-header .close-btn { grid-column: 3; }
 
 .close-btn {
     background: none;
@@ -590,9 +566,7 @@ const handleVerifyAndResetPassword = async () => {
     color: var(--text);
 }
 
-.modal-body {
-    padding: 1.5rem;
-}
+.recovery-body { margin-top: 1.25rem; }
 
 .forgot-password-step {
     display: flex;
@@ -710,8 +684,8 @@ const handleVerifyAndResetPassword = async () => {
 
 .modal-back-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-@media (max-width: 640px) {
-    .modal-content { max-width: 100%; margin: 1rem; }
-    .modal-header, .modal-body { padding: 1rem; }
+.recovery-header .close-btn:focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 3px;
 }
 </style>

@@ -94,13 +94,14 @@ describe('SetupView', () => {
     await wrapper.get('#adminEmail').setValue(v.email)
   }
 
-  const reachPasswordStep = async (password = VALID.password) => {
+  const reachPasswordStep = async (password = VALID.password, acceptTerms = true) => {
     await fillWorkspace()
     await submit()
     await fillDetails()
     await submit()
     await wrapper.get('#adminPassword').setValue(password)
     await wrapper.get('#confirmPassword').setValue(password)
+    if (acceptTerms) await wrapper.get('#signup-accept-legal').setValue(true)
   }
 
   const submit = async () => {
@@ -138,12 +139,6 @@ describe('SetupView', () => {
     expect(wrapper.find('#domain').exists()).toBe(true)
     expect(wrapper.find('#adminEmail').exists()).toBe(false)
     expect(wrapper.get('.auth-submit').text()).toBe('Next')
-  })
-
-  it('keeps legal links but omits the app install prompt on signup', () => {
-    expect(wrapper.get('a[href="/privacy.html"]').exists()).toBe(true)
-    expect(wrapper.get('a[href="/terms.html"]').exists()).toBe(true)
-    expect(wrapper.find('.install-hint-slot, .install-hint').exists()).toBe(false)
   })
 
   it('shows one step at a time and keeps answers when going back', async () => {
@@ -232,6 +227,23 @@ describe('SetupView', () => {
       expect(errorText()).toContain('both passwords match')
       expect(createOrganization).not.toHaveBeenCalled()
     })
+  })
+
+  it('requires an explicit Terms and Privacy checkbox on the final signup step', async () => {
+    expect(wrapper.find('#signup-accept-legal').exists()).toBe(false)
+    await reachPasswordStep(VALID.password, false)
+    const checkbox = wrapper.get<HTMLInputElement>('#signup-accept-legal')
+    expect(checkbox.element.checked).toBe(false)
+    expect(checkbox.element.required).toBe(true)
+    expect(wrapper.get('.legal-note a[href="/terms.html"]').text()).toBe('Terms & Conditions')
+    expect(wrapper.get('.legal-note a[href="/privacy.html"]').text()).toBe('Privacy Policy')
+    await submit()
+    expect(errorText()).toContain('Please confirm')
+    expect(createOrganization).not.toHaveBeenCalled()
+
+    await checkbox.setValue(true)
+    await submit()
+    expect(createOrganization).toHaveBeenCalledTimes(1)
   })
 
   it('submits the collected workspace and owner details', async () => {
