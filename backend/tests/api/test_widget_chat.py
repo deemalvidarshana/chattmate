@@ -28,7 +28,7 @@ from app.core.security import encrypt_api_key
 from uuid import UUID, uuid4
 from tests.conftest import engine, TestingSessionLocal, create_tables, Base
 from app.models.session_to_agent import SessionStatus, SessionToAgent
-from app.models.workflow import Workflow
+from app.models.workflow import Workflow, WorkflowStatus
 from app.models.workflow_node import WorkflowNode, NodeType
 from app.models.workflow_connection import WorkflowConnection
 from app.models.rating import Rating
@@ -113,7 +113,7 @@ def test_workflow(db, test_agent) -> Workflow:
         name="Test Workflow",
         description="Test workflow description",
         organization_id=test_agent.organization_id,
-        is_active=True
+        status=WorkflowStatus.PUBLISHED,
     )
     db.add(workflow)
     db.commit()
