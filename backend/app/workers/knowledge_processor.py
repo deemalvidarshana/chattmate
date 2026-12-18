@@ -15,7 +15,9 @@ limitations under the License.
 """
 
 import asyncio
-from app.database import SessionLocal
+from contextlib import contextmanager
+from sqlalchemy import text
+from app.database import SessionLocal, engine
 from app.repositories.knowledge_queue import KnowledgeQueueRepository
 from app.repositories.knowledge import KnowledgeRepository
 from app.knowledge.knowledge_base import KnowledgeManager
@@ -31,6 +33,30 @@ from app.services.user import send_fcm_notification
 from urllib.parse import urlparse, unquote
 
 logger = get_logger(__name__)
+
+
+# A killed worker loses its DB connection, which frees this session lease.
+# Keep it separate from the short transactions that claim and update jobs.
+_KNOWLEDGE_WORKER_LOCK = 809416720624
+
+
+@contextmanager
+def _knowledge_worker_lease():
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        params = {"key": _KNOWLEDGE_WORKER_LOCK}
+        acquired = conn.execute(
+            text("SELECT pg_try_advisory_lock(:key)"), params
+        ).scalar_one()
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                try:
+                    conn.execute(text("SELECT pg_advisory_unlock(:key)"), params)
+                except Exception:
+                    # Never return a possibly locked connection to the pool.
+                    conn.invalidate()
+                    raise
 
 
 def get_user_friendly_filename(source: str, source_type: str) -> str:
@@ -222,24 +248,19 @@ async def run_processor():
         PROCESSOR_STATUS["is_running"] = True
         PROCESSOR_STATUS["error"] = None
 
-        # Claim work atomically rather than just reading what looks pending.
-        # The claim marks each row PROCESSING under FOR UPDATE SKIP LOCKED, so a
-        # second replica of this worker takes different rows instead of the same
-        # ones — previously both would have embedded every document twice.
-        with SessionLocal() as db:
-            queue_repo = KnowledgeQueueRepository(db)
-            pending_item_ids = queue_repo.claim_pending()
-
-        if pending_item_ids:
-            # Reduce concurrent processing to 2 to conserve connections on t3.micro
-            semaphore = asyncio.Semaphore(2)
-
-            async def process_with_semaphore(item_id):
-                async with semaphore:
-                    await process_queue_item(item_id)
-
-            # Process items with semaphore control
-            await asyncio.gather(*[process_with_semaphore(item_id) for item_id in pending_item_ids])
+        with _knowledge_worker_lease() as acquired:
+            if not acquired:
+                return
+            with SessionLocal() as db:
+                KnowledgeQueueRepository(db).recover_interrupted_jobs()
+            # Claim one at a time to avoid overlapping memory-heavy jobs.
+            # Unstarted jobs remain pending if the worker is interrupted.
+            for _ in range(10):
+                with SessionLocal() as db:
+                    item_ids = KnowledgeQueueRepository(db).claim_pending(limit=1)
+                if not item_ids:
+                    break
+                await process_queue_item(item_ids[0])
 
         PROCESSOR_STATUS["last_run"] = datetime.utcnow().isoformat()
 
