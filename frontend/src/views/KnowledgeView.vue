@@ -48,4 +48,11 @@ const description =
   margin: 0 auto;
   padding: 32px 24px 60px;
 }
+
+@media (max-width: 860px) {
+  .knowledge-view {
+    min-width: 0;
+    padding: 22px clamp(12px, 4vw, 24px) 36px;
+  }
+}
 </style>

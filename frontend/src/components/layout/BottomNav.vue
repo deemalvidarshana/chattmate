@@ -153,4 +153,11 @@ const badgeText = computed(() => formatBadgeCount(props.unreadCount))
     align-items: center;
     justify-content: center;
 }
+
+@media (max-width: 380px) {
+    .bottom-nav { padding-inline: 6px; }
+    .bottom-nav-item { min-width: 0; }
+    .bottom-nav-label { font-size: 10px; text-align: center; }
+    .bottom-nav-badge { left: auto; right: 0; }
+}
 </style>

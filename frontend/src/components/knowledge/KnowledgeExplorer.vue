@@ -502,4 +502,51 @@ onUnmounted(() => {
   justify-content: flex-end;
   gap: 10px;
 }
+
+@media (max-width: 860px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .grid__tree {
+    height: auto;
+    max-height: clamp(220px, 49dvh, 420px);
+  }
+
+  .grid__detail {
+    height: auto;
+  }
+
+  .empty { padding: 24px 16px; }
+  .banner { overflow-wrap: anywhere; }
+  .confirm__msg { overflow-wrap: anywhere; }
+}
+
+@media (max-width: 640px) {
+  .explorer__header { gap: 12px; margin-bottom: 16px; }
+  .explorer__title--page { font-size: 26px; }
+
+  .explorer__actions {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .explorer__actions :deep(.btn) {
+    flex: 1 1 auto;
+    justify-content: center;
+    height: auto;
+    min-height: 44px;
+    padding: 8px 12px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .confirm { padding: 12px; overflow-y: auto; }
+  .confirm__card { padding: 16px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .confirm__actions { flex-wrap: wrap; }
+  .confirm__actions .btn { justify-content: center; flex: 1; padding-inline: 12px; }
+}
 </style>

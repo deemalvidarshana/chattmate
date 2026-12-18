@@ -108,4 +108,11 @@ const liveUrl = computed(() => workspaceRef.value?.settings?.live_url || null)
 .page-header__link:hover {
   background: var(--o08);
 }
+
+@media (max-width: 768px) {
+  .faq-view { min-width: 0; padding: 22px clamp(12px, 4vw, 24px) 36px; }
+  .page-header { gap: 12px; margin-bottom: 16px; }
+  .page-header__title { font-size: 26px; }
+  .page-header__link { min-height: 44px; white-space: normal; }
+}
 </style>

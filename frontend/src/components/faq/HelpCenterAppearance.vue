@@ -589,4 +589,14 @@ function removeLink(index: number) {
   font-family: var(--font-mono);
   color: var(--text3);
 }
+
+@media (max-width: 640px) {
+  .section-head { flex-wrap: wrap; gap: 5px 10px; }
+  .section-head__save { margin-left: 0; }
+  .appearance__card { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .link-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .text-input--label, .url-input { grid-column: 1; min-width: 0; width: 100%; }
+  .remove-btn { grid-column: 2; grid-row: 1 / span 2; min-width: 44px; min-height: 44px; }
+  .preview-note__url { overflow-wrap: anywhere; }
+}
 </style>

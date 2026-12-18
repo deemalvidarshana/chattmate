@@ -94,7 +94,7 @@ const subpagesOver = computed(
 <style scoped>
 .meters {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -159,6 +159,7 @@ const subpagesOver = computed(
 }
 
 .meter__note {
+  overflow-wrap: anywhere;
   font-size: 12.5px;
   color: var(--muted);
   margin-top: 10px;
@@ -167,5 +168,15 @@ const subpagesOver = computed(
 
 .meter--over .meter__note {
   color: var(--c-coral);
+}
+
+@media (max-width: 860px) {
+  .meter { min-width: 0; }
+  .meter__head { flex-wrap: wrap; }
+}
+
+@media (max-width: 640px) {
+  .meters { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .meter { padding: 12px 14px; }
 }
 </style>

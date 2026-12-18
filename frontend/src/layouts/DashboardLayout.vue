@@ -1352,4 +1352,21 @@ const openNotificationsFromSheet = () => {
         font-size: var(--text-xs);
     }
 }
+
+@media (max-width: 1024px) {
+    .dashboard-layout,
+    .dashboard-layout.fullscreen-workflow {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .main-content, .content { min-width: 0; }
+}
+
+@media (max-width: 768px) {
+    .header-content, .right-section { min-width: 0; }
+    .topbar-page-title { min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+    .right-section { flex-shrink: 0; }
+    .dropdown-menu { max-width: calc(100vw - 20px); }
+    .banner-text, .action-button { white-space: normal; overflow-wrap: anywhere; }
+}
 </style>

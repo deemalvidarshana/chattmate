@@ -590,4 +590,20 @@ function submit() {
 .btn--primary:hover:not(:disabled) {
   filter: brightness(1.05);
 }
+
+@media (max-width: 640px) {
+  .scrim { padding: 10px; }
+  .modal { min-width: 0; }
+  .modal__head, .types, .body, .foot { padding-inline: 14px; }
+  .modal__head { gap: 8px; }
+  .types { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 12px; }
+  .type { padding: 10px; }
+  .body { min-height: 0; }
+  .text-input, .textarea { box-sizing: border-box; font-size: 16px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .drop__name, .note { overflow-wrap: anywhere; }
+  .foot { flex-direction: column; align-items: stretch; gap: 10px; }
+  .foot__actions { flex-wrap: wrap; }
+  .foot__actions .btn { flex: 1 0 auto; min-height: 44px; padding-inline: 12px; }
+}
 </style>

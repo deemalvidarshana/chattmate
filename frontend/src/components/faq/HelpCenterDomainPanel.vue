@@ -501,4 +501,13 @@ async function copy(text: string) {
   border: 1px solid var(--o12);
   color: var(--muted);
 }
+
+@media (max-width: 640px) {
+  .domain-head, .domain-current { flex-wrap: wrap; }
+  .domain-input, .domain-current__lead { min-width: 0; flex-basis: 100%; }
+  .domain-form .btn-primary { min-height: 44px; }
+  .records { grid-template-columns: minmax(0, 1fr); }
+  .record, .record__field { min-width: 0; }
+  .domain-copy { overflow-wrap: anywhere; }
+}
 </style>

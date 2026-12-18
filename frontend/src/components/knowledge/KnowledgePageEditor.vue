@@ -213,4 +213,18 @@ const canSave = computed(() => props.content.trim().length > 0 && !props.saving)
 }
 
 .btn--primary:hover:not(:disabled) { filter: brightness(1.05); }
+
+@media (max-width: 860px) {
+  .editor { height: auto; }
+  .editor__body { overflow-y: visible; }
+}
+
+@media (max-width: 640px) {
+  .editor__body, .editor__foot { padding: 12px 14px; }
+  .editor__title, .editor__url, .editor__content { min-width: 0; font-size: 16px; }
+  .editor__content { min-height: 220px; padding: 10px 12px; }
+  .editor__foot { flex-wrap: wrap; gap: 8px; }
+  .editor__buttons { flex: 1 1 100%; flex-wrap: wrap; }
+  .editor__buttons .btn { flex: 1; min-height: 44px; padding-inline: 10px; }
+}
 </style>

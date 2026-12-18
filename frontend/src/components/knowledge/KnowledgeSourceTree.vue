@@ -498,4 +498,20 @@ const MAX_AVATARS = 3
   font-size: 13px;
   color: var(--muted2);
 }
+
+@media (max-width: 860px) {
+  .tree { min-width: 0; }
+  .src__name, .pg__title { white-space: normal; overflow-wrap: anywhere; }
+  .src__error, .src__hint { overflow-wrap: anywhere; }
+}
+
+@media (max-width: 640px) {
+  .tree__search input { font-size: 16px; }
+  .tree__body { padding: 6px; }
+  .src__row { padding-right: 2px; }
+  .src__toggle, .pg { min-height: 44px; gap: 6px; padding-inline: 6px; }
+  .src__pages { padding-left: 12px; }
+  .src__add, .src__del { width: 44px; height: 44px; opacity: 1; }
+  .agents { max-width: 56px; flex-wrap: wrap; row-gap: 3px; }
+}
 </style>

@@ -243,4 +243,12 @@ const heroStyle = computed(() => ({
   background: var(--hc-brand);
   color: var(--hc-ink);
 }
+
+@media (max-width: 640px) {
+  .preview__header { flex-wrap: wrap; gap: 8px; }
+  .preview__nav { min-width: 0; flex-wrap: wrap; }
+  .preview__nav-link, .preview__cta { white-space: normal; overflow-wrap: anywhere; }
+  .preview__hero-title { overflow-wrap: anywhere; }
+  .preview__search-hint { min-width: 0; overflow-wrap: anywhere; }
+}
 </style>

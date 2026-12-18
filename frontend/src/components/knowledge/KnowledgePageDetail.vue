@@ -354,6 +354,7 @@ const updatedLabel = computed(() => {
 }
 
 .doc {
+  overflow-wrap: anywhere;
   flex: 1;
   overflow-y: auto;
   padding: 24px 28px;
@@ -373,5 +374,22 @@ const updatedLabel = computed(() => {
   color: var(--muted2);
   font-size: 14px;
   padding: 40px 0;
+}
+
+@media (max-width: 860px) {
+  .detail { height: auto; }
+  .doc { overflow-y: visible; min-width: 0; }
+}
+
+@media (max-width: 640px) {
+  .detail__head, .doc { padding: 14px; }
+  .detail__title-row { flex-direction: column; gap: 10px; }
+  .detail__title-wrap { width: 100%; }
+  .detail__url { min-width: 0; }
+  .detail__url-text { min-width: 0; }
+  .detail__actions { flex-wrap: wrap; }
+  .detail__actions .btn { min-height: 44px; }
+  .detail__actions .btn--danger { width: 44px; }
+  .agent-chip { max-width: min(180px, 100%); }
 }
 </style>
