@@ -1571,7 +1571,7 @@ async def test_return_to_closed_widget_chat(
     monkeypatch.setattr(widget_chat, "sio", mock_sio)
     monkeypatch.setattr(widget_chat, "get_db", lambda: iter([db]))
     monkeypatch.setattr(widget_chat, "authenticate_socket_conversation_token", AsyncMock(
-        return_value=(str(test_widget.id), str(test_widget.organization_id),
+        return_value=(test_widget.id, test_widget.organization_id,
                       str(test_customer.id), "test-token"),
     ))
 
@@ -1588,7 +1588,7 @@ async def test_return_to_closed_widget_chat(
         with patch.object(widget_chat.ChatRepository, "get_session_history", new_callable=AsyncMock) as history:
             history.return_value = []
             await widget_chat.get_widget_chat_history("sid")
-            history.assert_awaited_once_with(old_id)
+            history.assert_awaited_once_with(session_id=old_id)
         assert repo.get_session(old_id).status == SessionStatus.CLOSED
         service = MagicMock()
         service.handle_workflow_chat = AsyncMock(return_value=None)

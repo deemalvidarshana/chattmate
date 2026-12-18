@@ -215,6 +215,8 @@ class SessionToAgentRepository:
     def get_active_customer_session(self, customer_id: UUID | str, agent_id: UUID | str = None) -> Optional[SessionToAgent]:
         """Get active session for a customer"""
         try:
+            customer_id = UUID(customer_id) if isinstance(customer_id, str) else customer_id
+            agent_id = UUID(agent_id) if isinstance(agent_id, str) else agent_id
             query = self.db.query(SessionToAgent).filter(
                 SessionToAgent.customer_id == customer_id,
                 or_(
@@ -271,6 +273,9 @@ class SessionToAgentRepository:
     ) -> Optional[SessionToAgent]:
         """Get the latest session for a customer regardless of status"""
         try:
+            customer_id = UUID(customer_id) if isinstance(customer_id, str) else customer_id
+            agent_id = UUID(agent_id) if isinstance(agent_id, str) else agent_id
+            organization_id = UUID(organization_id) if isinstance(organization_id, str) else organization_id
             query = self.db.query(SessionToAgent).filter(
                 SessionToAgent.customer_id == customer_id
             )
