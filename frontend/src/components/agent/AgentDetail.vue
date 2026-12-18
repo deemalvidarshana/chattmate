@@ -3172,6 +3172,8 @@ input:checked + .slider:before {
   .customization-panel, .preview-header { flex: none; width: 100%; max-width: none; height: auto; max-height: none; overflow: visible; padding: 0; }
   .preview-header .section-title { margin: 0 0 8px; }
   .customization-preview, .preview-wrapper { width: 100%; max-width: 100%; min-width: 0; padding: 0; }
+  /* Preview presets set fixed inline dimensions for desktop only. */
+  .preview-wrapper { width: 100% !important; min-width: 0 !important; height: auto !important; }
   .widget-preview { max-width: 100%; }
 }
 @media (max-width: 640px) {
