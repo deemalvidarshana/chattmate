@@ -11,14 +11,11 @@ RUN apt-get update && apt-get install -y \
 
 
 
-# Copy package files first
-COPY frontend/package*.json ./
+# Install the locked dependencies before source changes can invalidate this layer.
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
+RUN npm ci
 
-# Copy frontend source code
 COPY frontend/ .
-
-# Install dependencies with legacy peer deps
-RUN npm install 
 
 # Build the application, widget, and webclient. Use the :prod webclient build so
 # the shipped loader bakes the production fallback URL (the real backend URL is

@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -23,7 +24,10 @@ COMPOSE = APP / 'docker-compose.growmiq.yml'
 CONFIGS = [COMPOSE, APP / '.env.growmiq', APP / 'backend/.env', APP / 'frontend/.env']
 SERVICES = ('backend', 'knowledge_processor', 'frontend')
 DATA = ('chattermate-db-1', 'chattermate-redis-1')
-BUILD_INPUTS = ('Dockerfile', 'Dockerfile.frontend.prod', 'backend', 'frontend')
+DOCKERFILES = {'backend': 'Dockerfile', 'frontend': 'Dockerfile.frontend.prod'}
+RELEASE_NAME = re.compile(r'([0-9a-f]{40})-[A-Za-z0-9_]+')
+IMAGE_ID = re.compile(r'sha256:[0-9a-f]{64}')
+RETAIN_SUCCESSFUL_RELEASES = 3
 
 
 def run(*args, **kwargs):
@@ -42,35 +46,110 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build_inputs_digest(source):
-    """Identify the exact source inputs used by both production image builds."""
+def build_input_digest(source, component):
+    """Hash only this image's build inputs, including ignore rules and file modes."""
+    dockerfile = DOCKERFILES[component]
     result = hashlib.sha256()
-    for name in BUILD_INPUTS:
+    for name in (dockerfile, '.dockerignore', dockerfile + '.dockerignore', component):
         path = source / name
         files = sorted(path.rglob('*')) if path.is_dir() else [path]
         for item in files:
             if item.is_file():
-                result.update(str(item.relative_to(source)).encode())
-                result.update(hashlib.sha256(item.read_bytes()).digest())
-    return result.digest()
+                entry = (item.relative_to(source).as_posix(), digest(item),
+                         stat.S_IMODE(item.stat().st_mode))
+                result.update(json.dumps(entry).encode())
+    return result.hexdigest()
 
 
-def reusable_images(source, releases):
-    """Reuse receiver-built images only when every build input matches."""
-    wanted = build_inputs_digest(source)
-    for candidate in sorted(releases.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-        previous_source = candidate / 'source'
-        previous_sha = candidate.name.split('-', 1)[0]
-        if not re.fullmatch(r'[0-9a-f]{40}', previous_sha) or not previous_source.is_dir():
+def image_id(tag):
+    result = subprocess.run(['docker', 'image', 'inspect', '--format', '{{.Id}}', tag],
+                            capture_output=True, text=True)
+    if result.returncode == 0:
+        value = result.stdout.strip()
+        if IMAGE_ID.fullmatch(value):
+            return value
+        raise RuntimeError(f'Unexpected Docker image identifier for {tag}')
+    if 'No such image' in result.stderr or 'No such object' in result.stderr:
+        return None
+    result.check_returncode()
+
+
+def successful_releases(releases):
+    """Treat only verified, receiver-written markers as trusted deployment history."""
+    history = []
+    for candidate in releases.iterdir():
+        if candidate.is_symlink() or not RELEASE_NAME.fullmatch(candidate.name) or not candidate.is_dir():
             continue
-        backend = f'chattermate-ci-backend:{previous_sha}'
-        frontend = f'chattermate-ci-frontend:{previous_sha}'
-        if subprocess.run(['docker', 'image', 'inspect', backend, frontend],
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+        marker = candidate / 'verified-release.json'
+        if not marker.is_file() or marker.is_symlink():
             continue
-        if build_inputs_digest(previous_source) == wanted:
-            return backend, frontend
-    return None
+        data = json.loads(marker.read_text())
+        images = data['images']
+        if set(images) != set(DOCKERFILES):
+            raise RuntimeError('Invalid release image inventory')
+        for component, item in images.items():
+            if not re.fullmatch(r'chattermate-ci-' + component + r':[0-9a-f]{40}', item['tag']):
+                raise RuntimeError('Invalid managed image tag')
+            if not IMAGE_ID.fullmatch(item['id']) or not re.fullmatch(r'[0-9a-f]{64}', item['inputs']):
+                raise RuntimeError('Invalid release image fingerprint')
+        history.append((candidate, data))
+    return sorted(history, key=lambda pair: (pair[1]['verified_at'], pair[0].name), reverse=True)
+
+
+def build_images(source, sha, history):
+    images = {}
+    for component, dockerfile in DOCKERFILES.items():
+        wanted = build_input_digest(source, component)
+        for _, release in history:
+            item = release['images'][component]
+            if item['inputs'] == wanted and image_id(item['tag']) == item['id']:
+                images[component] = item
+                print(f"Reusing verified {component} image {item['tag']}", flush=True)
+                break
+        else:
+            tag = f'chattermate-ci-{component}:{sha}'
+            run('docker', 'build', '-f', str(source / dockerfile), '-t', tag, str(source))
+            built_id = image_id(tag)
+            if built_id is None:
+                raise RuntimeError(f'Build did not produce image {tag}')
+            images[component] = {'tag': tag, 'id': built_id, 'inputs': wanted}
+    return images
+
+
+def retain_releases(releases, current_release):
+    """Protect the three newest usable releases; remove only old managed artifacts."""
+    history = successful_releases(releases)
+    keep = []
+    rollback_pairs = set()
+    expired = []
+    for path, data in history:
+        images = data['images'].values()
+        usable = all(image_id(item['tag']) == item['id'] for item in images)
+        if not usable:
+            # Do not infer that missing or changed image metadata is safe to delete.
+            continue
+        pair = tuple(data['images'][component]['id'] for component in DOCKERFILES)
+        needs_pair = len(rollback_pairs) < RETAIN_SUCCESSFUL_RELEASES and pair not in rollback_pairs
+        if path == current_release or len(keep) < RETAIN_SUCCESSFUL_RELEASES or needs_pair:
+            keep.append((path, data))
+            rollback_pairs.add(pair)
+        else:
+            expired.append((path, data))
+    if len(keep) < RETAIN_SUCCESSFUL_RELEASES or current_release not in {path for path, _ in keep}:
+        return
+    protected_tags = {item['tag'] for _, data in keep for item in data['images'].values()}
+    protected_ids = {item['id'] for _, data in keep for item in data['images'].values()}
+    container_ids = output('docker', 'ps', '--all', '--quiet').split()
+    protected_ids.update(inspect(cid)['Image'] for cid in container_ids)
+    for path, data in expired:
+        for item in data['images'].values():
+            tag = item['tag']
+            if tag in protected_tags or item['id'] in protected_ids:
+                continue
+            if image_id(tag) == item['id']:
+                # No force: Docker refuses removal if another resource still uses it.
+                run('docker', 'image', 'rm', tag)
+        shutil.rmtree(path)
 
 
 def infrastructure():
@@ -189,15 +268,8 @@ def deploy(sha):
         archive.extractall(source, filter='data')
     # Only public frontend configuration is included in its image build.
     shutil.copy2(APP / 'frontend/.env', source / 'frontend/.env')
-    existing = reusable_images(source, releases)
-    if existing:
-        backend, frontend = existing
-        print(f'Reusing identical, receiver-built images: {backend}, {frontend}', flush=True)
-    else:
-        backend = f'chattermate-ci-backend:{sha}'
-        frontend = f'chattermate-ci-frontend:{sha}'
-        run('docker', 'build', '-f', str(source / 'Dockerfile'), '-t', backend, str(source))
-        run('docker', 'build', '-f', str(source / 'Dockerfile.frontend.prod'), '-t', frontend, str(source))
+    images = build_images(source, sha, successful_releases(releases))
+    backend, frontend = (images[component]['tag'] for component in DOCKERFILES)
     verify()
     dest = backup(sha)
     # Image builds can take minutes. Chats may be intentionally deleted while
@@ -237,6 +309,18 @@ def deploy(sha):
         raise
     shutil.copy2(override, STATE / 'current-images.json')
     (STATE / 'last-deploy.json').write_text(json.dumps({'sha': sha, 'backup': str(dest), 'counts': after['counts']}))
+    # This marker is written only after the health checks and data guards pass.
+    marker = release / 'verified-release.json.tmp'
+    marker.write_text(json.dumps({
+        'verified_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'images': images,
+    }))
+    marker.replace(release / 'verified-release.json')
+    try:
+        retain_releases(releases, release)
+    except Exception as error:
+        # Retention is optional housekeeping; a healthy validated deploy stays live.
+        print(f'Release retention skipped or incomplete: {error}', file=sys.stderr)
     print(json.dumps({'status': 'deployed', 'sha': sha, 'backup': str(dest), 'counts': after['counts']}))
 
 
