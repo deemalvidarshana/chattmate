@@ -353,4 +353,13 @@ const saveAgent = async () => {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+@media (max-width: 640px) {
+  .cc-modal { padding: 12px; }
+  .cc-modal-content { min-width: 0; max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .cc-modal-header { gap: 8px; }
+  .cc-webhook-row, .cc-actions { flex-wrap: wrap; }
+  .cc-input { min-width: 0; font-size: 16px; }
+  .cc-btn, .cc-close-btn { min-height: 44px; }
+}
 </style>

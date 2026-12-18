@@ -295,4 +295,11 @@ textarea.form-input {
   padding: var(--space-lg);
   color: var(--muted);
 }
+
+@media (max-width: 640px) {
+  .permissions-list { grid-template-columns: minmax(0, 1fr); }
+  .form-input { box-sizing: border-box; max-width: 100%; min-width: 0; font-size: 16px; }
+  .form-actions { flex-wrap: wrap; gap: 8px; }
+  .form-actions .btn { min-height: 44px; }
+}
 </style> 

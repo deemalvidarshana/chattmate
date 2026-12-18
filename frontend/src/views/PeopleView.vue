@@ -354,4 +354,19 @@ onMounted(() => {
 
   .pv-foot { padding: 12px 16px; }
 }
+
+@media (max-width: 768px) {
+  .people-view, .pv-toolbar, .pv-table { min-width: 0; }
+  .pv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pv-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .pv-tab { min-height: 44px; min-width: 0; padding: 6px; overflow-wrap: anywhere; }
+  .pv-tab-count { display: inline-block; margin-left: 4px; }
+  .pv-sync { display: flex; }
+  .pv-source { white-space: normal; }
+  .pv-phone, .pv-id { overflow-wrap: anywhere; }
+  .pv-foot { flex-wrap: wrap; gap: 8px; }
+  .pv-pager button { width: 44px; height: 44px; }
+  .pv-locked { padding: 16px 12px; }
+  .pv-locked-card { padding: 24px 18px; }
+}
 </style>

@@ -267,8 +267,8 @@ const formatDate = (dateString: string) => {
           </span>
         </div>
         <div class="cell-desc">{{ app.description || '—' }}</div>
-        <div class="cell-date">{{ formatDate(app.created_at) }}</div>
-        <div class="cell-date">{{ formatDate(app.updated_at) }}</div>
+        <div class="cell-date"><span class="cell-date-label">Created</span>{{ formatDate(app.created_at) }}</div>
+        <div class="cell-date"><span class="cell-date-label">Updated</span>{{ formatDate(app.updated_at) }}</div>
         <div class="cell-actions">
           <button
             class="action-btn"
@@ -856,5 +856,21 @@ const formatDate = (dateString: string) => {
 .widget-apps-locked-overlay .upgrade-icon {
   width: 20px;
   height: 20px;
+}
+
+.cell-date-label { display: none; }
+
+@media (max-width: 768px) {
+  .widget-app-list { min-width: 0; }
+  .page-header { flex-wrap: wrap; gap: 12px; }
+  .page-header .btn-primary { min-height: 44px; }
+  .table-container { padding: 0; }
+  .table-head { display: none; }
+  .table-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px; }
+  .cell-name, .cell-desc, .cell-actions { grid-column: 1 / -1; }
+  .cell-name, .cell-desc, .cell-date { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+  .cell-date-label { display: block; color: var(--muted); font-size: 11px; }
+  .cell-actions, .modal-actions { justify-content: flex-start; flex-wrap: wrap; }
+  .action-btn { min-height: 44px; min-width: 44px; }
 }
 </style>

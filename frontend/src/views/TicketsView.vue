@@ -420,4 +420,29 @@ function openTicket(id: string) {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+@media (max-width: 768px) {
+  .tickets-view { min-width: 0; padding: 16px 12px 24px; }
+  .page-header { flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+  .new-ticket-btn { min-height: 44px; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat-card { min-width: 0; padding: 12px; overflow-wrap: anywhere; }
+  .table-head { display: none; }
+  .table-row {
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+    padding: 12px;
+  }
+  .title-cell { grid-column: 1 / -1; grid-row: 2; }
+  .ticket-title, .ticket-tags { white-space: normal; overflow-wrap: anywhere; }
+  .table-row > span { min-width: 0; }
+  .table-row :deep(.ai-state),
+  .table-row :deep(.ticket-priority),
+  .table-row :deep(.ticket-status-badge) { max-width: 100%; white-space: normal; }
+  .assignee-cell { flex-wrap: wrap; min-width: 0; }
+  .updated { grid-column: 2; grid-row: 1; }
+  .pager { flex-wrap: wrap; gap: 8px; }
+  .pager-btn { min-height: 44px; }
+}
 </style>

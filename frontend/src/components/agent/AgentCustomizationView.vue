@@ -2037,4 +2037,25 @@ const isSectionExpanded = (sectionId: string) => {
     font-size: 14px;
     opacity: 0.8;
 }
+
+@media (max-width: 640px) {
+  .customization-form, .form-content, .form-section { min-width: 0; }
+  .form-section { padding: 12px; }
+  .section-head-row, .placement-side-row, .button-group, .button-actions, .locked-content-compact, .accent-row { flex-wrap: wrap; }
+  .chat-style-grid, .placement-fields, .color-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .chat-style-card, .placement-field, .color-picker, .citations-toggle-text, .init-text { min-width: 0; overflow-wrap: anywhere; }
+  .citations-toggle-track { flex-shrink: 0; }
+  .chat-style-card { padding: 8px; }
+  .aux-color { min-width: 0; }
+  .aux-color-value, .color-value { overflow-wrap: anywhere; }
+  .locked-text { min-width: 0; }
+  .button-actions { width: 100%; gap: 8px; }
+  .save-button, .cancel-button { flex: 1 1 auto; min-width: 0; min-height: 44px; }
+  .font-dropdown { max-width: 100%; }
+  .init-input, .init-edit-input, .init-edit-inline { min-width: 0; }
+  .form-group select, .text-input, .text-textarea, .init-input, .init-edit-input { font-size: 16px; }
+}
+@media (max-width: 375px) {
+  .placement-fields, .color-grid { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

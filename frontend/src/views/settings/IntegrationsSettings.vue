@@ -1631,4 +1631,16 @@ onMounted(async () => {
   color: var(--error-color);
   margin-top: var(--space-xs);
 }
+
+@media (max-width: 640px) {
+  .integration-cards { grid-template-columns: minmax(0, 1fr); }
+  .int-page-header, .integration-header, .int-actions, .disconnect-modal-actions { flex-wrap: wrap; gap: 10px; }
+  .integration-card, .integration-info { min-width: 0; overflow-wrap: anywhere; }
+  .int-btn, .disconnect-modal-actions button { min-height: 44px; }
+  .disconnect-modal { padding: 12px; }
+  .disconnect-modal-content { width: 100%; max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .int-search input, .form-group input { font-size: 16px; }
+  .input-with-label { flex-wrap: wrap; }
+  .input-suffix { white-space: normal; overflow-wrap: anywhere; }
+}
 </style>

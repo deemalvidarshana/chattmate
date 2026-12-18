@@ -3166,4 +3166,39 @@ input:checked + .slider:before {
 }
 
 
+
+@media (max-width: 900px) {
+  .customization-tab-layout, .preview-container { flex-direction: column; align-items: stretch; height: auto; gap: 18px; }
+  .customization-panel, .preview-header { flex: none; width: 100%; max-width: none; height: auto; max-height: none; overflow: visible; padding: 0; }
+  .preview-header .section-title { margin: 0 0 8px; }
+  .customization-preview, .preview-wrapper { width: 100%; max-width: 100%; min-width: 0; padding: 0; }
+  /* Preview presets set fixed inline dimensions for desktop only. */
+  .preview-wrapper { width: 100% !important; min-width: 0 !important; height: auto !important; }
+  .widget-preview { max-width: 100%; }
+}
+@media (max-width: 640px) {
+  .agent-detail, .detail-panel, .content-layout, .panel-content, .tab-content-container, .tab-content { min-width: 0; }
+  .panel-header { padding: 14px 12px 10px; }
+  .header-layout, .agent-header { align-items: flex-start; gap: 8px; }
+  .agent-avatar, .agent-avatar-ring { width: 44px; height: 44px; }
+  .avatar-picker { left: -44px; width: min(296px, calc(100vw - 40px)); padding: 10px; }
+  .avatar-picker-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .name-display, .name-edit, .status-and-mode, .mode-selection { flex-wrap: wrap; }
+  .name-display h3 { overflow-wrap: anywhere; }
+  .name-edit .name-input { flex: 1 1 100%; }
+  .status-and-mode { gap: 6px; }
+  .mode-toggle { max-width: 100%; flex-wrap: wrap; }
+  .mode-button { gap: 4px; }
+  .tabs-navigation.horizontal { padding-inline: 8px; scrollbar-width: thin; }
+  .tabs-navigation.horizontal::-webkit-scrollbar { display: block; height: 4px; }
+  .tab-button { min-height: 44px; padding-inline: 10px; }
+  .tab-content { min-height: 0; margin-top: 6px; }
+  .tab-content-container { min-height: 0; }
+  .customization-tab-layout, .preview-container, .knowledge-tab-container { padding-inline: 12px; }
+  .kb-open-link { height: auto; min-height: 44px; max-width: 100%; padding-inline: 10px; white-space: normal; }
+  .preview-unavailable, .loading-preview { padding: 16px; }
+  .widget-preview { height: clamp(420px, 75dvh, 560px); }
+  .cropper-container, .tips-dialog, .upgrade-modal { min-width: 0; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .cropper-actions, .upgrade-modal-footer { flex-wrap: wrap; }
+}
 </style>

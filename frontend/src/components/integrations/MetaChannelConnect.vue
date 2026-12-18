@@ -548,4 +548,14 @@ const saveAgent = async () => {
 .meta-link-btn:hover {
   color: inherit;
 }
+
+@media (max-width: 640px) {
+  .meta-modal { padding: 12px; }
+  .meta-modal-content { min-width: 0; max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .meta-actions, .meta-webhook-head, .meta-copy-field { flex-wrap: wrap; gap: 8px; }
+  .meta-input, .meta-copy-field input { min-width: 0; font-size: 16px; }
+  .meta-copy-field input { flex-basis: 100%; }
+  .meta-intro, .meta-webhook { overflow-wrap: anywhere; }
+  .meta-btn, .meta-copy-btn, .meta-close-btn { min-height: 44px; }
+}
 </style>

@@ -173,4 +173,13 @@ onMounted(() => {
 .search-input:focus {
   border-color: var(--o16);
 }
+
+@media (max-width: 768px) {
+  .filter-bar { align-items: stretch; gap: 8px; }
+  .pill-group { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
+  .pill { min-height: 42px; }
+  .filter-select { flex: 1 1 125px; min-height: 44px; min-width: 0; max-width: 100%; font-size: 16px; }
+  .search-wrap { flex: 1 1 100%; min-width: 0; margin-left: 0; }
+  .search-input { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
+}
 </style>

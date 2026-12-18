@@ -305,4 +305,16 @@ const filteredSources = computed(() => {
 .btn--ghost:hover:not(:disabled) {
   background: var(--o05);
 }
+
+@media (max-width: 640px) {
+  .scrim { padding: 10px; }
+  .modal { min-width: 0; max-height: calc(100dvh - 20px); }
+  .modal__head, .search, .body, .foot { padding-inline: 14px; }
+  .body { min-height: 0; }
+  .state { min-height: 100px; overflow-wrap: anywhere; }
+  .text-input { box-sizing: border-box; font-size: 16px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .row { padding: 8px; gap: 8px; }
+  .btn { min-height: 44px; padding-inline: 10px; }
+}
 </style>

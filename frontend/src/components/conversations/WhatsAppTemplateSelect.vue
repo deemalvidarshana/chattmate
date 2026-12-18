@@ -340,4 +340,10 @@ onMounted(async () => {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+@media (max-width: 768px) {
+  .tps-body, .tps-option, .tps-field { min-width: 0; overflow-wrap: anywhere; }
+  .tps-option-head { flex-wrap: wrap; }
+  .tps-input { min-width: 0; max-width: 100%; font-size: 16px; }
+}
 </style>

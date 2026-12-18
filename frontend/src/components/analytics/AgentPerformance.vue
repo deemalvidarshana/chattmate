@@ -300,4 +300,13 @@ onMounted(() => {
   color: var(--text-muted);
   font-size: var(--text-md);
 }
+
+@media (max-width: 768px) {
+  .agent-performance-container, .agent-performance-tabs, .tab-content { min-width: 0; }
+  .tab-buttons { flex-wrap: wrap; }
+  .tab-buttons button { min-height: 44px; padding-inline: 10px; }
+  .tab-content { padding: 10px; }
+  .agents-table-container { max-width: 100%; }
+  .agents-table { min-width: 540px; }
+}
 </style> 

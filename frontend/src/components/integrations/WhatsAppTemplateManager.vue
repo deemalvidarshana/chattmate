@@ -413,4 +413,11 @@ watch(accountId, () => {
 }
 
 
+
+@media (max-width: 640px) {
+  .wtm-row { min-width: 0; overflow-wrap: anywhere; }
+  .wtm-row-head, .wtm-row-meta { flex-wrap: wrap; gap: 6px; }
+  .wtm-input { min-width: 0; font-size: 16px; }
+  .wtm-btn { min-height: 44px; }
+}
 </style>

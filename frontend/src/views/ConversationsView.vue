@@ -590,4 +590,12 @@ const handleChatDeleted = (sessionId: string) => {
     font-size: 20px;
   }
 }
+
+@media (max-width: 768px) {
+  .conversations-page { min-width: 0; min-height: 0; }
+  .main-content { min-width: 0; grid-template-columns: minmax(0, 1fr) !important; }
+  .header-content { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .header-actions { align-self: auto; margin-left: auto; flex-wrap: wrap; }
+  .new-conversation-btn { min-height: 44px; }
+}
 </style>

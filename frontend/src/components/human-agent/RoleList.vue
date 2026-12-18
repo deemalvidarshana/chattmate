@@ -728,4 +728,10 @@ onMounted(() => {
     margin-bottom: var(--space-lg);
   }
 }
+
+@media (max-width: 640px) {
+  .roles-grid { grid-template-columns: minmax(0, 1fr); }
+  .role-card { min-width: 0; overflow-wrap: anywhere; }
+  .role-card__header, .form-actions, .locked-header { flex-wrap: wrap; gap: 8px; }
+}
 </style> 

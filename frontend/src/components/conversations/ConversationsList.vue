@@ -769,4 +769,10 @@ onBeforeUnmount(() => {
     flex: 1;
   }
 }
+
+@media (max-width: 768px) {
+  .conversations-container, .conversations-container.with-chat-info { grid-template-columns: minmax(0, 1fr); }
+  .sidebar-header { padding-inline: 12px; gap: 8px; flex-wrap: wrap; }
+  .conversation-item { min-width: 0; }
+}
 </style>

@@ -378,4 +378,12 @@ function jumpTo(id: string) {
     flex-wrap: wrap;
   }
 }
+
+@media (max-width: 768px) {
+  .rca-doc { min-width: 0; overflow-wrap: anywhere; }
+  .rca-head, .rca-byline, .timeline-row, .customer-actions { flex-wrap: wrap; }
+  .timeline-time { min-width: 0; }
+  .customer-editor { min-width: 0; max-width: 100%; font-size: 16px; }
+  .draft-btn, .send-btn { min-height: 44px; }
+}
 </style>

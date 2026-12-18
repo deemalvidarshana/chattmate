@@ -290,4 +290,10 @@ function submit() {
   opacity: 0.55;
   cursor: default;
 }
+
+@media (max-width: 640px) {
+  .picker-toolbar, .picker-actions { flex-wrap: wrap; gap: 8px; }
+  .picker-actions > button { flex: 1 1 auto; min-height: 44px; }
+  .src__name { white-space: normal; overflow-wrap: anywhere; }
+}
 </style>

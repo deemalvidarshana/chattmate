@@ -463,4 +463,11 @@ function pickAssignee(userId: string | null) {
   color: var(--c-teal);
   text-decoration: none;
 }
+
+@media (max-width: 768px) {
+  .side-panel, .panel-card, .assignee-info { min-width: 0; overflow-wrap: anywhere; }
+  .customer-row, .card-label-row, .customer-edit-actions, .triage-row { flex-wrap: wrap; }
+  .customer-input { max-width: 100%; min-width: 0; font-size: 16px; }
+  .change-btn, .customer-cancel, .customer-save, .picker-option { min-height: 44px; }
+}
 </style>

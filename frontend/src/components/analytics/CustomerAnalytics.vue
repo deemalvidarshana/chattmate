@@ -886,4 +886,19 @@ onMounted(() => {
   color: var(--text-muted);
   font-size: var(--text-md);
 }
+
+@media (max-width: 768px) {
+  .customer-analytics-container, .customer-analytics-content, .customers-table-container { min-width: 0; max-width: 100%; }
+  .customers-table { min-width: 570px; }
+  .pagination-controls, .pagination-buttons { flex-wrap: wrap; justify-content: center; gap: 8px; padding-inline: 8px; }
+  .pagination-btn, .page-size-select { min-height: 44px; }
+  .page-input, .page-size-select { font-size: 16px; }
+  .customer-details-modal { padding: 12px; }
+  .modal-content { width: 100%; max-height: calc(100dvh - 24px); }
+  .modal-header, .modal-body { padding: 12px; }
+  .close-btn { min-width: 44px; min-height: 44px; }
+  .customer-stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
+  .customer-profile, .feedback-item { overflow-wrap: anywhere; }
+  .feedback-header, .feedback-date-agent { flex-wrap: wrap; }
+}
 </style> 

@@ -541,4 +541,11 @@ onMounted(fetchGroups)
 .btn-danger:hover {
   background: rgba(255, 138, 115, 0.1);
 }
+
+@media (max-width: 640px) {
+  .teams-grid { grid-template-columns: minmax(0, 1fr); }
+  .team-card { min-width: 0; overflow-wrap: anywhere; }
+  .card-header, .card-footer, .card-actions, .form-actions { flex-wrap: wrap; gap: 8px; }
+  .card-actions { opacity: 1; }
+}
 </style>

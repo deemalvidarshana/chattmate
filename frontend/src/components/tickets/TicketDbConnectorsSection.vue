@@ -893,4 +893,10 @@ onMounted(fetchConnectors)
     flex-wrap: wrap;
   }
 }
+
+@media (max-width: 640px) {
+  .connector-card, .table-row, .column-row, .discover-row, .scope-row, .scope-key-row, .form-actions { flex-wrap: wrap; gap: 8px; }
+  .connector-main, .form-field, .column-name { min-width: 0; overflow-wrap: anywhere; }
+  .field-input, .scope-select, .key-input { box-sizing: border-box; max-width: 100%; font-size: 16px; }
+}
 </style>

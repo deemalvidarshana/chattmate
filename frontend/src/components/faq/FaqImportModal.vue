@@ -410,4 +410,10 @@ function submit() {
   opacity: 0.55;
   cursor: default;
 }
+
+@media (max-width: 640px) {
+  .import-actions { flex-wrap: wrap; gap: 8px; }
+  .import-actions > button { flex: 1 1 auto; min-height: 44px; }
+  .import-input { min-width: 0; }
+}
 </style>

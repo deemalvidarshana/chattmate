@@ -349,4 +349,10 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 
 
 
+
+@media (max-width: 768px) {
+  .nwc-input { width: 100%; min-width: 0; font-size: 16px; }
+  .nwc-picked, .nwc-suggestion { min-width: 0; flex-wrap: wrap; overflow-wrap: anywhere; }
+  .nwc-suggestion, .nwc-unpick { min-height: 44px; }
+}
 </style>

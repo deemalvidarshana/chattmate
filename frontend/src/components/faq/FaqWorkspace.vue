@@ -850,4 +850,13 @@ onUnmounted(stopPolling)
     font-size: 14px;
   }
 }
+
+@media (max-width: 500px) {
+  .tabs { flex-wrap: wrap; gap: 5px; }
+  .tab { min-height: 44px; }
+  .faq-status-filter { flex-wrap: wrap; }
+  .bulkbar { flex-wrap: wrap; }
+  .confirm__msg { overflow-wrap: anywhere; }
+  .confirm__actions { flex-wrap: wrap; }
+}
 </style>

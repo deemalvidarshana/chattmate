@@ -263,4 +263,12 @@ async function onFile(event: Event) {
 @keyframes md-spin {
   to { transform: rotate(360deg); }
 }
+
+@media (max-width: 640px) {
+  .md-toolbar, .md-tools { flex-wrap: wrap; gap: 5px; }
+  .md-btn, .md-mode { min-height: 36px; }
+  .md-textarea { font-size: 16px; }
+  .md-preview { overflow-wrap: anywhere; }
+  .md-preview :deep(pre) { max-width: 100%; overflow-x: auto; }
+}
 </style>

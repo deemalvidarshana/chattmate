@@ -205,4 +205,10 @@ const copyToClipboard = async () => {
   display: flex;
   justify-content: flex-end;
 }
+
+@media (max-width: 640px) {
+  .key-display, .modal-actions { flex-wrap: wrap; gap: 8px; }
+  .api-key { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .copy-button, .modal-actions button { min-height: 44px; }
+}
 </style>

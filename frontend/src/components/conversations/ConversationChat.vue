@@ -1480,4 +1480,18 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
     padding: 12px 14px calc(12px + var(--safe-bottom) + var(--kb-offset, 0px));
   }
 }
+
+@media (max-width: 768px) {
+  .chat-layout, .chat-content, .chat-input { min-width: 0; }
+  .chat-input, .chat-closed-footer { padding-inline: 10px; }
+  .input-container { gap: 6px; padding-inline: 8px; }
+  .message-input { font-size: 16px; }
+  .message-bubble, .window-closed-text, .chat-closed-message { overflow-wrap: anywhere; }
+  .message-bubble :deep(pre) { max-width: 100%; overflow-x: auto; }
+  .message-bubble :deep(img) { max-width: 100%; height: auto; }
+  .attachment-preview-backdrop { padding: 8px; }
+  .attachment-preview-header { gap: 8px; padding-inline: 10px; }
+  .attachment-preview-actions { flex-shrink: 0; }
+  .attachment-preview-name { min-width: 0; }
+}
 </style>

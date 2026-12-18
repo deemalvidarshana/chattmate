@@ -1008,4 +1008,19 @@ fetchAnalytics()
     margin-bottom: var(--space-lg);
   }
 }
+
+@media (max-width: 768px) {
+  .analytics-container { min-width: 0; padding: 14px 12px; }
+  .analytics-header { justify-content: stretch; }
+  .analytics-tabs { min-width: 0; }
+  .tab-buttons, .time-range-selector { flex-wrap: wrap; }
+  .tab-buttons button, .time-range-selector button { min-height: 44px; padding-inline: 10px; }
+  .time-range-selector { width: 100%; border-radius: 14px; }
+  .time-range-selector button { flex: 1 0 auto; }
+  .metrics-overview { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+  .charts-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); }
+  .metric-card, .chart-container { min-width: 0; padding: 12px; }
+  .metric-value { overflow-wrap: anywhere; }
+  .feature-content { min-width: 0; overflow-wrap: anywhere; }
+}
 </style> 

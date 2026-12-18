@@ -453,4 +453,17 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .lc-pv-chips { display: flex; flex-wrap: wrap; gap: 7px; }
 .lc-pv-fchip { padding: 5px 11px; border-radius: 999px; background: var(--accent-bg-08); border: 1px solid var(--accent-border); font-size: 11.5px; color: var(--text3); }
 .lc-pv-fchip.summary { background: var(--purple-bg); border-color: var(--purple-border, var(--o12)); }
+
+@media (max-width: 640px) {
+  .lead-capture-tab { padding-inline: 12px; }
+  .lc-header, .lc-preview-head { flex-wrap: wrap; gap: 8px; }
+  .lc-save { min-height: 44px; }
+  .lc-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .lc-card { padding: 12px; }
+  .lc-toggle-row, .lc-route-row { gap: 8px; }
+  .lc-chip, .lc-pv-fchip { max-width: 100%; flex-wrap: wrap; overflow-wrap: anywhere; }
+  .lc-chip-label, .lc-pv-name, .lc-pv-msg, .lc-pv-typebox { min-width: 0; overflow-wrap: anywhere; }
+  .lc-input { font-size: 16px; }
+  .lc-custom-add .lc-input { min-width: 0; }
+}
 </style>

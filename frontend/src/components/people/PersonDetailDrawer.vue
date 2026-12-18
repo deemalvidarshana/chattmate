@@ -403,4 +403,13 @@ onMounted(() => { load(); loadWhatsAppAccounts(); loadCrm() })
     padding: 16px 16px calc(24px + var(--safe-bottom));
   }
 }
+
+@media (max-width: 768px) {
+  .pdd-head > div, .pdd-body, .pdd-attr-k, .pdd-attr-v { min-width: 0; overflow-wrap: anywhere; }
+  .pdd-stagerow, .pdd-sync, .pdd-convo-top, .pdd-tl, .pdd-edit-actions { flex-wrap: wrap; }
+  .pdd-attr-k { flex-shrink: 1; }
+  .pdd-edit-field input { min-width: 0; font-size: 16px; }
+  .pdd-sync-btn, .pdd-edit-btn, .pdd-mark, .pdd-whatsapp { min-height: 44px; }
+  .pdd-whatsapp { flex-wrap: wrap; }
+}
 </style>

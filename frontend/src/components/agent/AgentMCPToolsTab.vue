@@ -1504,4 +1504,19 @@ onMounted(() => {
     width: 100%;
   }
 }
+
+@media (max-width: 640px) {
+  .mcp-tools-container { padding-inline: 12px; min-width: 0; }
+  .header-actions, .tool-card-actions, .modal-footer { flex-wrap: wrap; gap: 8px; }
+  .tool-card, .tool-card-main, .tool-meta, .tool-card-actions { min-width: 0; }
+  .tool-name, .tool-desc, .test-result, .list-item code, .modal-tools-list .tool-name p { overflow-wrap: anywhere; }
+  .tool-badge, .tool-status { flex-shrink: 0; }
+  .modal-content { max-width: 100%; max-height: calc(100dvh - 24px); }
+  .modal-body { min-height: 0; }
+  .modal-tools-list .list-header { display: none; }
+  .modal-tools-list .tool-row { flex-wrap: wrap; gap: 8px; }
+  .modal-tools-list .name-cell { flex: 1 1 100%; }
+  .modal-tools-list .type-cell, .modal-tools-list .actions-cell { min-width: 0; }
+  .form-group input, .form-group select, .form-group textarea, .input-add input { min-width: 0; max-width: 100%; font-size: 16px; }
+}
 </style>

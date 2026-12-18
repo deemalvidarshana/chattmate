@@ -727,4 +727,16 @@ input:checked + .slider:before {
     gap: var(--space-md);
   }
 }
+
+@media (max-width: 640px) {
+  .advanced-tab { padding-inline: 12px; min-width: 0; }
+  .settings-card { padding: 12px; }
+  .card-top, .card-lead { gap: 8px; }
+  .card-icon, .switch { flex-shrink: 0; }
+  .card-meta, .card-extra, .locked-note, .file-type-chip { min-width: 0; overflow-wrap: anywhere; }
+  .num-fields, .save-bar { flex-wrap: wrap; gap: 8px; }
+  .num-field { flex: 1 1 110px; min-width: 0; }
+  .num-input { max-width: 100%; font-size: 16px; }
+  .save-bar button { flex: 1 1 auto; min-height: 44px; }
+}
 </style> 
