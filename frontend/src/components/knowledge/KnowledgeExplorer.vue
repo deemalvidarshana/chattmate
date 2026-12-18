@@ -491,6 +491,7 @@ onUnmounted(() => {
 }
 
 .confirm__msg {
+  overflow-wrap: anywhere;
   font-size: 14px;
   color: var(--muted);
   line-height: 1.55;
@@ -520,7 +521,6 @@ onUnmounted(() => {
 
   .empty { padding: 24px 16px; }
   .banner { overflow-wrap: anywhere; }
-  .confirm__msg { overflow-wrap: anywhere; }
 }
 
 @media (max-width: 640px) {
