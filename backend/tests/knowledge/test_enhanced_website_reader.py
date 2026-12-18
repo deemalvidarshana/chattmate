@@ -97,6 +97,31 @@ class TestEnhancedWebsiteReader(unittest.TestCase):
         """
         self.soup = BeautifulSoup(self.test_html, 'html.parser')
         
+    def test_read_long_unbroken_text_keeps_advancing(self):
+        from app.knowledge.enhanced_website_reader import ForwardOnlyChunking
+
+        url = "https://example.com/branch-locator"
+        strategy = self.reader.chunking_strategy
+        self.assertIsInstance(strategy, ForwardOnlyChunking)
+        text = "Branch " + "x" * (strategy.chunk_size * 3) + " Final branch"
+
+        with patch.object(self.reader, "crawl", side_effect=lambda *_, **callbacks:
+                          callbacks["on_document_callback"](url, text)):
+            documents = self.reader.read(url)
+
+        self.assertGreater(len(documents), 1)
+        self.assertLess(len(documents), 10)
+        self.assertTrue(all(0 < len(doc.content) <= strategy.chunk_size for doc in documents))
+        self.assertTrue(all(doc.meta_data["url"] == url for doc in documents))
+        self.assertEqual(
+            [doc.id for doc in documents],
+            [f"{url}_{n}" for n in range(1, len(documents) + 1)],
+        )
+        reconstructed = documents[0].content + "".join(
+            doc.content[strategy.overlap:] for doc in documents[1:]
+        )
+        self.assertEqual(reconstructed, text)
+
     def test_extract_content_by_tags(self):
         """Test content extraction by common tags"""
         # Extract content from the main tag
