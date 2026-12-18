@@ -215,6 +215,32 @@ def verify_conversation_token(token: str) -> Optional[dict]:
         return None
 
 
+def create_widget_resume_token(widget_id: str, customer_id: str, session_id: str) -> str:
+    """Proof that this browser previously opened this widget conversation."""
+    return jwt.encode({
+        "type": "widget_resume",
+        "widget_id": str(widget_id),
+        "sub": str(customer_id),
+        "session_id": str(session_id),
+        "exp": datetime.now(timezone.utc) + timedelta(days=30),
+    }, CONVERSATION_SECRET_KEY, algorithm=ALGORITHM)
+
+
+def verify_widget_resume_token(token: str, widget_id: str, customer_id: str) -> Optional[str]:
+    if not isinstance(token, str) or not token or len(token) > 2048:
+        return None
+    try:
+        payload = jwt.decode(token, CONVERSATION_SECRET_KEY, algorithms=[ALGORITHM],
+                             options={"require_exp": True})
+        if (payload.get("type") != "widget_resume"
+                or payload.get("widget_id") != str(widget_id)
+                or payload.get("sub") != str(customer_id)):
+            return None
+        return str(uuid.UUID(payload["session_id"]))
+    except (JWTError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password against its hash"""
     return pwd_context.verify(plain_password, hashed_password)

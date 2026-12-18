@@ -132,17 +132,21 @@ class SessionToAgentRepository:
             self.db.rollback()
             return False
 
-    def close_session(self, session_id: UUID | str, reason=None, description=None) -> bool:
+    def close_session(
+        self, session_id: UUID | str, reason=None, description=None, *,
+        preserve_closed_outcome: bool = False,
+    ) -> bool:
         """Close a session, optionally recording why (end_chat reason/description)."""
         try:
             session = self.get_session(session_id)
             if not session:
                 return False
 
-            session.status = SessionStatus.CLOSED
-            session.closed_at = datetime.utcnow()
-            if reason is not None:
-                session.end_chat_reason = reason
+            if not (preserve_closed_outcome and session.status == SessionStatus.CLOSED):
+                session.status = SessionStatus.CLOSED
+                session.closed_at = datetime.utcnow()
+                if reason is not None:
+                    session.end_chat_reason = reason
             if description is not None:
                 session.end_chat_description = description
             self.db.commit()
@@ -261,7 +265,10 @@ class SessionToAgentRepository:
             self.db.rollback()
             return False
             
-    def get_latest_customer_session(self, customer_id: UUID | str, agent_id: UUID | str = None) -> Optional[SessionToAgent]:
+    def get_latest_customer_session(
+        self, customer_id: UUID | str, agent_id: UUID | str = None, *,
+        organization_id: UUID | str = None, channel: str = None,
+    ) -> Optional[SessionToAgent]:
         """Get the latest session for a customer regardless of status"""
         try:
             query = self.db.query(SessionToAgent).filter(
@@ -270,6 +277,10 @@ class SessionToAgentRepository:
             if agent_id:
                 query = query.filter(SessionToAgent.agent_id == agent_id)
             
+            if organization_id is not None:
+                query = query.filter(SessionToAgent.organization_id == organization_id)
+            if channel is not None:
+                query = query.filter(SessionToAgent.channel == channel)
             return query.order_by(SessionToAgent.assigned_at.desc()).first()
         except Exception as e:
             logger.error(f"Error getting latest customer session: {str(e)}")
