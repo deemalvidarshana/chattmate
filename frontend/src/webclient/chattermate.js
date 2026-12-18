@@ -449,8 +449,7 @@ window.chattermateConfig;
       @media (prefers-reduced-motion: reduce) {
         #${config.buttonId},
         #${config.buttonId} .cm-ring,
-        #${config.buttonId} .cm-dot,
-        .initiation-orb { animation: none !important; }
+        #${config.buttonId} .cm-dot { animation: none !important; }
       }
 
       #${config.containerId} {
@@ -786,8 +785,7 @@ window.chattermateConfig;
         overflow: visible !important;
       }
       /* Clamp the nudge text to 4 lines with an ellipsis so a long welcome/initiation
-         message can never balloon the bubble over the page or into the launcher.
-         Applied to the text node only, so the orb (left:-34px) is never clipped. */
+         message can never balloon the bubble over the page or into the launcher. */
       #${config.initiationMessageId} .initiation-message-text {
         margin: 0 !important;
         display: -webkit-box !important;
@@ -795,29 +793,6 @@ window.chattermateConfig;
         -webkit-box-orient: vertical !important;
         overflow: hidden !important;
       }
-
-      /* Siri-style orb avatar beside the nudge (design comp) */
-      .initiation-orb {
-        position: absolute !important;
-        left: -34px !important;
-        bottom: 2px !important;
-        width: 26px !important;
-        height: 26px !important;
-        border-radius: 50% !important;
-        background: conic-gradient(from 0deg, #C9F24E, #9D8CFF, #5FE3D6, #FF8A73, #C9F24E) !important;
-        box-shadow: 0 4px 14px rgba(157, 140, 255, 0.4) !important;
-        animation: chattermate-orb-spin 6s linear infinite !important;
-        z-index: 1 !important;
-      }
-      @keyframes chattermate-orb-spin { to { transform: rotate(360deg); } }
-      ${side === 'left' ? `
-      /* On the left edge the orb (which protrudes 34px past the bubble) would clip
-         off-screen — mirror it to the bubble's page-facing side. */
-      .initiation-orb {
-        left: auto !important;
-        right: -34px !important;
-      }
-      ` : ''}
 
       #${config.initiationMessageId}.show {
         opacity: 1;
@@ -1239,7 +1214,6 @@ window.chattermateConfig;
     const initiationDiv = document.createElement('div');
     initiationDiv.id = config.initiationMessageId;
     initiationDiv.innerHTML = `
-      <span class="initiation-orb"></span>
       <button class="initiation-close" aria-label="Close"></button>
       <p class="initiation-message-text"></p>
     `;
