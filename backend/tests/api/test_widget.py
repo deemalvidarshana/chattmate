@@ -20,13 +20,15 @@ from sqlalchemy.orm import Session
 from app.database import Base, get_db
 from fastapi import FastAPI
 from app.models.widget import Widget
+from app.models.customer import Customer
 from app.models.user import User
 from app.models.agent import Agent, AgentType
-from app.models.agent import AgentCustomization
+from app.models.agent import AgentCustomization, ChatStyle
 from uuid import UUID, uuid4
 from types import SimpleNamespace
 from app.api import widget as widget_router
 from app.core.auth import get_current_user
+from app.core.security import verify_conversation_token
 from app.main import app
 from app.core.config import settings
 from tests.conftest import engine, TestingSessionLocal
@@ -203,3 +205,33 @@ def test_get_widget_data_without_token(client: TestClient, test_widget: Widget):
     # This endpoint may return 200 if no auth is required, or 401 if auth is required
     # The test setup determines what's required
     assert response.status_code in [200, 401]
+
+
+@pytest.mark.parametrize("style", [ChatStyle.CHATBOT, ChatStyle.ASK_ANYTHING, ChatStyle.AURORA])
+def test_email_opt_in_for_fresh_visitors(client: TestClient, db, test_widget: Widget, style):
+    agent = db.get(Agent, test_widget.agent_id)
+    if agent.customization is None:
+        agent.customization = AgentCustomization()
+    agent.customization.chat_style = style
+    agent.customization.collect_email = True
+    db.commit()
+
+    url = f"/api/v1/widgets/{test_widget.id}"
+    customers = db.query(Customer).filter_by(organization_id=test_widget.organization_id)
+    initial_customer_count = customers.count()
+    assert client.get(url).status_code == 401
+    assert customers.count() == initial_customer_count
+
+    email = "widget-email-fixture@example.com"
+    start = client.get(url, params={"email": email})
+    assert start.status_code == 200
+    first = start.json()
+    assert first["agent"]["customization"]["collect_email"] is True
+    customer = customers.filter_by(email=email).one()
+    token = first["token"]
+    assert verify_conversation_token(token)["sub"] == str(customer.id)
+
+    resume = client.get(url, headers={"Authorization": f"Bearer {token}"})
+    assert resume.status_code == 200
+    assert resume.json()["token"] is None
+    assert customers.count() == initial_customer_count + 1

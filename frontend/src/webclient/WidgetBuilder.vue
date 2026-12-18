@@ -117,6 +117,17 @@ const handleInputSync = (event: Event) => {
 
 // MutationObserver to detect DOM changes and re-setup listeners
 let domObserver: MutationObserver | null = null
+let widgetUnmounted = false
+const pendingNativeListenerSetups = new Set<ReturnType<typeof setTimeout>>()
+
+const scheduleNativeListenerSetup = (delay: number) => {
+    if (widgetUnmounted) return
+    const timer = setTimeout(() => {
+        pendingNativeListenerSetups.delete(timer)
+        setupNativeEventListeners()
+    }, delay)
+    pendingNativeListenerSetups.add(timer)
+}
 
 const setupDOMObserver = () => {
     if (domObserver) {
@@ -422,7 +433,7 @@ const isMessageInputEnabled = computed(() => {
         return connectionStatus.value === 'connected' && !loading.value
     }
 
-    // When email collection is off (Ask AI, or collect_email disabled), don't require email
+    // When email collection is off, don't require email
     if (!shouldCollectEmail.value) {
 
         return connectionStatus.value === 'connected' && !loading.value
@@ -473,9 +484,7 @@ const sendMessage = async () => {
 
     // Re-setup native event listeners after message is sent
     // The DOM might have changed, so we need to reattach listeners
-    setTimeout(() => {
-        setupNativeEventListeners()
-    }, 500)
+    scheduleNativeListenerSetup(500)
 }
 
 // Send a predefined quick-action: reuse the normal send path with the label text.
@@ -1098,14 +1107,14 @@ watch(() => messages.value, (newMessages) => {
 // Watch for connection status changes to set up event listeners when needed
 watch(connectionStatus, (newStatus, oldStatus) => {
     if (newStatus === 'connected' && oldStatus !== 'connected') {
-        setTimeout(setupNativeEventListeners, 100)
+        scheduleNativeListenerSetup(100)
     }
 })
 
 // Watch for messages to set up event listeners when chat becomes active
 watch(() => messages.value.length, (newLength, oldLength) => {
     if (newLength > 0 && oldLength === 0) {
-        setTimeout(setupNativeEventListeners, 100)
+        scheduleNativeListenerSetup(100)
     }
 })
 
@@ -1936,6 +1945,7 @@ const handleStartNewConversation = async () => {
 
 onMounted(async () => {
     await initializeWidget()
+    if (widgetUnmounted) return
     setupEventListeners()
 
     // Setup DOM observer to detect changes
@@ -1957,7 +1967,7 @@ onMounted(async () => {
 
     // Initial setup with intelligent timing
     if (shouldSetupListeners()) {
-        setTimeout(setupNativeEventListeners, 100)
+        scheduleNativeListenerSetup(100)
     } else {
         // If no immediate need, wait for DOM changes to trigger setup
         // Event listeners will be set up when connection is established or messages arrive
@@ -1965,6 +1975,9 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+    widgetUnmounted = true
+    pendingNativeListenerSetups.forEach(timer => clearTimeout(timer))
+    pendingNativeListenerSetups.clear()
     endVoiceCall()
     window.removeEventListener('message', handleParentWidgetMessage)
 
@@ -2086,8 +2099,8 @@ const citationTooltip = (src: { name?: string; type?: string }) => {
     return label === type ? type : `${label} · ${type}`
 }
 
-// Pre-chat email gate: only when the agent opts in (and never for the gate-less Ask AI layout)
-const shouldCollectEmail = computed(() => customization.value.collect_email === true && !isAskAnythingStyle.value)
+// The explicit opt-in applies regardless of the widget's selected layout.
+const shouldCollectEmail = computed(() => customization.value.collect_email === true)
 
 // Pre-chat email gate: when the agent collects email, show a small form first (like a
 // workflow step). The chat (welcome message + quick actions + input) only appears once a
@@ -2213,7 +2226,7 @@ const containerStyles = computed(() => {
 })
 
 const shouldShowWelcomeMessage = computed(() => {
-    return isAskAnythingStyle.value && messages.value.length === 0
+    return isAskAnythingStyle.value && messages.value.length === 0 && !showEmailGate.value
 })
 
 // Message kinds the palette deliberately doesn't render: they need the chat panel's

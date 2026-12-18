@@ -352,23 +352,14 @@ async def get_widget_data(
         if not token or customer_id is None:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized - Token required")
 
-    # Check if agent has workflow enabled
-    agent_has_workflow = bool(agent.use_workflow and agent.active_workflow_id)
-    
-    # Check if agent has ASK_ANYTHING chat style
-    is_ask_anything_style = (agent.customization and
-                           agent.customization.chat_style and
-                           agent.customization.chat_style.value == "ASK_ANYTHING")
+    # The agent's explicit email setting applies to all layouts and workflows.
+    # A valid existing customer token still resumes that customer's conversation.
+    collect_email = bool(agent.customization and getattr(agent.customization, 'collect_email', False))
+    new_visitor = customer_id in (None, "None")
+    if new_visitor and collect_email and not email:
+        raise HTTPException(status_code=401, detail="Unauthorized")
 
-    # Email is optional unless the agent explicitly opts into collecting it before chat.
-    # When not collecting email we bypass the gate (anonymous customer + token), like
-    # ASK_ANYTHING / workflow agents already do. NOTE: this runs AFTER the require_token_auth
-    # 401 check above, so token-protected widgets are unaffected.
-    email_bypass = not bool(agent.customization and getattr(agent.customization, 'collect_email', False))
-
-    # For workflow agents, ASK_ANYTHING style, or email-optional agents, create a customer with a
-    # blank email if none exists. Only email-collecting regular agents require email up front.
-    should_create_customer = (customer_id == "None" or customer_id is None) and (email or agent_has_workflow or is_ask_anything_style or email_bypass)
+    should_create_customer = new_visitor
 
     logger.debug(f"should_create_customer={should_create_customer}, customer_id={customer_id}, require_token_auth={require_token_auth}")
     
@@ -437,54 +428,8 @@ async def get_widget_data(
             },
             "token": new_token
         }
-    else:
-        # If workflow / ASK_ANYTHING / email-optional and no customer_id, create anonymous customer
-        if (customer_id == "None" or customer_id is None) and (agent_has_workflow or is_ask_anything_style or email_bypass):
-            # Generate unique email with timestamp for workflow agents and ASK_ANYTHING style
-            timestamp = int(time.time() * 1000)  # milliseconds for better uniqueness
-            anonymous_email = f"{timestamp}@noemail.com"
-
-            # Create anonymous customer for workflow or ASK_ANYTHING style
-            customer = customer_repo.create_customer(anonymous_email, widget.organization_id)
-
-            # Generate new token with customer_id
-            new_token = create_conversation_token(
-                customer_id=str(customer.id),
-                widget_id=widget_id
-            )
-
-            # Create a copy of customization to modify photo_url
-            customization = agent.customization
-
-            # photo_url is signed by AgentCustomizationResponse on serialization.
-
-            return {
-                "id": widget.id,
-                "organization_id": widget.organization_id,
-                "customer_id": str(customer.id),
-                "human_agent": {},
-                "agent": {
-                    "id": agent.id,
-                    "name": agent.name,
-                    "display_name": agent.display_name,
-                    "customization": customization,
-                    "workflow": bool(agent.use_workflow and agent.active_workflow_id),
-                    "allow_attachments": agent.allow_attachments,
-                    "allowed_attachment_mime_types": _attachment_mime_types(agent),
-                    "voice_enabled": _voice_enabled(db, widget.organization_id, customization)
-                },
-                "token": new_token
-            }
-        elif customer_id == "None" or customer_id is None:
-            # Regular agent without email/customer_id - return 401
-            raise HTTPException(
-                status_code=401,
-                detail="Unauthorized"
-            )
-
-        # Existing customer with valid token - get session info
-        logger.debug(f"Using existing token for customer_id: {customer_id}")
-        human_agent_info = await get_human_agent_session_info(db, customer_id)
+    # A valid returning visitor already has a customer, so keep the same identity.
+    human_agent_info = await get_human_agent_session_info(db, customer_id)
 
     # Create a copy of customization to modify photo_url
     customization = agent.customization
