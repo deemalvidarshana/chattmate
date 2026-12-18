@@ -902,7 +902,7 @@ function applyAttachmentPolicy(agent: { allow_attachments?: unknown; allowed_att
 
 let attachmentPolicyRefresh: AbortController | undefined
 let attachmentPolicyRead = 0
-async function refreshSavedAttachmentPolicy() {
+async function refreshSavedWidgetPreferences() {
     const policyToken = token.value
     if (!widgetId.value || !policyToken || !hasConversationToken.value) return
     attachmentPolicyRefresh?.abort()
@@ -917,7 +917,15 @@ async function refreshSavedAttachmentPolicy() {
         })
         if (!response.ok) return
         const data = await response.json()
-        if (read === attachmentPolicyRead && token.value === policyToken) applyAttachmentPolicy(data.agent)
+        if (read !== attachmentPolicyRead || token.value !== policyToken) return
+        applyAttachmentPolicy(data.agent)
+
+        // A warm embed keeps its iframe and socket. Update saved chat switches
+        // without replacing the theme, active conversation or draft.
+        const saved = data.agent?.customization
+        for (const key of ['allow_new_chat', 'show_ai_disclaimer', 'show_citations', 'collect_email'] as const) {
+            if (typeof saved?.[key] === 'boolean') customization.value[key] = saved[key]
+        }
     } catch {
         // Keep an otherwise healthy socket online; the server still enforces the policy.
     } finally {
@@ -1758,7 +1766,7 @@ function handleParentWidgetMessage(event: MessageEvent) {
         // created eagerly on page load, so focus would leave the host page.
         const wasVisible = hostVisible.value
         hostVisible.value = !!event.data.open
-        if (!wasVisible && hostVisible.value) void refreshSavedAttachmentPolicy()
+        if (!wasVisible && hostVisible.value) void refreshSavedWidgetPreferences()
         if (!hostVisible.value && voiceCallActive.value) endVoiceCall()
     }
     if (event.data.type === 'WIDGET_DISPLAY') {
@@ -2700,7 +2708,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                         <div class="status">
                             <span v-if="connectionStatus === 'connected' && !reconnectingWidget" class="status-indicator online"></span>
                             <span v-else class="status-indicator offline"></span>
-                            <span v-if="connectionStatus === 'connected' && !reconnectingWidget" class="status-text cm-presence">Online · replies instantly</span>
+                            <span v-if="connectionStatus === 'connected' && !reconnectingWidget" class="status-text cm-presence">{{ isHandedOverToHuman ? 'Human support' : 'Online · replies instantly' }}</span>
                             <span v-else-if="recoveryKind === 'connecting'" class="status-text">Connecting…</span>
                             <span v-else-if="connectionStatus === 'failed'" class="status-text">Disconnected</span>
                             <span v-else class="status-text">Chat available after setup</span>
