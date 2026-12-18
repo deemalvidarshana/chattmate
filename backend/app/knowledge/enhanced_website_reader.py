@@ -96,6 +96,46 @@ NON_PAGE_EXTENSIONS = (
 READABLE_CONTENT_TYPES = ("text/html", "application/xhtml", "text/plain")
 
 
+class ForwardOnlyChunking(FixedSizeChunking):
+    """Split web text without stalling on long unbroken text (Agno 1.7.6)."""
+
+    def chunk(self, document: Document) -> List[Document]:
+        content = self.clean_text(document.content)
+        if len(content) <= self.overlap:
+            # The reader already retains a short page as one document.
+            return []
+
+        chunks: List[Document] = []
+        start = 0
+        minimum_step = max(1, (self.chunk_size - self.overlap) // 2)
+        while start < len(content):
+            end = min(start + self.chunk_size, len(content))
+            if end < len(content):
+                # Back up to a word boundary only if the next chunk can still
+                # advance by a useful amount. Otherwise split the long word.
+                boundary = end
+                cutoff = start + self.overlap + minimum_step
+                while boundary >= cutoff and not content[boundary].isspace():
+                    boundary -= 1
+                if boundary >= cutoff:
+                    end = boundary
+
+            number = len(chunks) + 1
+            prefix = document.id or document.name
+            chunks.append(Document(
+                id=f"{prefix}_{number}" if prefix else None,
+                name=document.name,
+                content=content[start:end],
+                meta_data={**(document.meta_data or {}),
+                           "chunk": number, "chunk_size": end - start},
+            ))
+
+            if end == len(content):
+                break
+            start = end - self.overlap
+        return chunks
+
+
 @dataclass
 class EnhancedWebsiteReader(WebsiteReader):
     """Enhanced Reader for Websites with more robust content extraction"""
@@ -155,7 +195,7 @@ class EnhancedWebsiteReader(WebsiteReader):
     # the back door.
     chunk_size: int = settings.KB_CHUNK_SIZE
     chunking_strategy: Optional[ChunkingStrategy] = field(
-        default_factory=lambda: FixedSizeChunking(
+        default_factory=lambda: ForwardOnlyChunking(
             chunk_size=settings.KB_CHUNK_SIZE,
             overlap=settings.KB_CHUNK_OVERLAP,
         )
