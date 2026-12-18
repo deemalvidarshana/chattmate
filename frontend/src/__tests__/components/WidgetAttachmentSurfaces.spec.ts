@@ -4,13 +4,15 @@ import { ref } from 'vue'
 import WidgetBuilder from '@/webclient/WidgetBuilder.vue'
 import AgentChatPreviewPanel from '@/components/agent/AgentChatPreviewPanel.vue'
 
-const socket = vi.hoisted(() => ({ connect: vi.fn(), send: vi.fn(), takeover: vi.fn() }))
+const socket = vi.hoisted(() => ({ connect: vi.fn(), send: vi.fn(), takeover: vi.fn(), seedHistory: false }))
 vi.mock('@/composables/useWidgetSocket', async () => {
   const { ref } = await import('vue')
   const fn = vi.fn
   return {
     useWidgetSocket: () => ({
-      messages: ref([]), loading: ref(false), loadingHistory: ref(false), errorMessage: ref(''), showError: ref(false),
+      messages: ref(socket.seedHistory ? [{
+        message: 'An existing message', message_type: 'user', created_at: '2026-12-18T00:00:00Z', session_id: 'session',
+      }] : []), loading: ref(false), loadingHistory: ref(false), errorMessage: ref(''), showError: ref(false),
       hasStartedChat: ref(true), connectionStatus: ref('connected'), humanAgent: ref({}),
       currentForm: ref(null), currentSessionId: ref('session'), sendMessage: socket.send,
       connect: socket.connect, onTakeover: socket.takeover, setToken: fn(), setWidgetId: fn(), cleanup: fn(),
@@ -32,21 +34,27 @@ const request = vi.fn()
 const mounts: VueWrapper[] = []
 const widgetId = 'local-widget-fixture'
 const clip = '[aria-label="Add attachment"]'
-const response = (enabled: boolean, chatStyle = 'CHATBOT', human = false, mimeTypes = ['text/plain']) => ({
+const response = (
+  enabled: boolean, chatStyle = 'CHATBOT', human = false, mimeTypes = ['text/plain'],
+  preferences: { allow_new_chat?: boolean; show_ai_disclaimer?: boolean } = {},
+) => ({
   ok: true, status: 200, json: async () => ({
     token: 'fixture-session',
     agent: { name: "Fixture Agent", allow_attachments: enabled,
       allowed_attachment_mime_types: enabled ? mimeTypes : [],
-      customization: { chat_style: chatStyle, collect_email: false } },
+      customization: { chat_style: chatStyle, collect_email: false, ...preferences } },
     ...(human ? { human_agent: { human_agent_name: 'Support' } } : {}),
   }),
 })
 
-async function renderWidget(enabled: boolean, chatStyle: string, preview = false, human = false) {
+async function renderWidget(
+  enabled: boolean, chatStyle: string, preview = false, human = false,
+  preferences: { allow_new_chat?: boolean; show_ai_disclaimer?: boolean } = {},
+) {
   // The dashboard iframe and the public script embed both mount WidgetBuilder.
   window.history.replaceState(null, '', preview ? '/?dashboard_preview=1' : '/')
   window.__INITIAL_DATA__ = { widgetId, agentName: "Fixture Agent", allowAttachments: enabled, customization: { chat_style: chatStyle } }
-  request.mockResolvedValueOnce(response(enabled, chatStyle, human))
+  request.mockResolvedValueOnce(response(enabled, chatStyle, human, undefined, preferences))
   const wrapper = mount(WidgetBuilder, { props: { widgetId, token: 'fixture-session' }, attachTo: document.body })
   mounts.push(wrapper)
   await flushPromises()
@@ -61,6 +69,7 @@ describe('scoped visitor attachments across preview and live widget', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     request.mockReset()
+    socket.seedHistory = false
     socket.connect.mockResolvedValue(true)
     socket.send.mockResolvedValue(undefined)
     vi.stubGlobal('fetch', request)
@@ -128,6 +137,46 @@ describe('scoped visitor attachments across preview and live widget', () => {
     expect(request.mock.calls[1][1]).toMatchObject({
       cache: 'no-store', headers: { Authorization: 'Bearer fixture-session' },
     })
+  })
+
+  it.each(['GLASS', 'ASK_ANYTHING', 'AURORA'])('refreshes the New chat and disclosure switches in a warm %s widget', async (chatStyle) => {
+    socket.seedHistory = true
+    const off = { allow_new_chat: false, show_ai_disclaimer: false }
+    const on = { allow_new_chat: true, show_ai_disclaimer: true }
+    const wrapper = await renderWidget(true, chatStyle, false, false, off)
+    const newChat = '[aria-label="Start a new chat"]'
+    const disclaimer = 'AI can make mistakes. Check important info.'
+    expect(wrapper.find(newChat).exists()).toBe(false)
+    expect(wrapper.text()).not.toContain(disclaimer)
+
+    request.mockResolvedValueOnce(response(true, chatStyle, false, undefined, on))
+    visibility(false); visibility(true)
+    await flushPromises()
+    expect(wrapper.find(newChat).exists()).toBe(true)
+    expect(wrapper.text()).toContain(disclaimer)
+    expect(wrapper.text()).toContain('An existing message')
+
+    request.mockResolvedValueOnce(response(true, chatStyle, false, undefined, off))
+    visibility(false); visibility(true)
+    await flushPromises()
+    expect(wrapper.find(newChat).exists()).toBe(false)
+    expect(wrapper.text()).not.toContain(disclaimer)
+    expect(socket.connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('labels an active handoff and keeps both controls hidden after refreshing saved ON values', async () => {
+    socket.seedHistory = true
+    const on = { allow_new_chat: true, show_ai_disclaimer: true }
+    const wrapper = await renderWidget(true, 'GLASS', false, true, on)
+    // Reopening the iframe must not replace the current human assignment
+    // with a stale or empty assignment from the preferences response.
+    request.mockResolvedValueOnce(response(true, 'GLASS', false, undefined, on))
+    visibility(false); visibility(true)
+    await flushPromises()
+    expect(wrapper.get('.cm-presence').text()).toBe('Human support')
+    expect(wrapper.find('[aria-label="Start a new chat"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('AI can make mistakes.')
+    expect(socket.connect).toHaveBeenCalledTimes(1)
   })
 
   it('clears pending attachments on OFF and enables the picker again after a later save', async () => {
