@@ -785,15 +785,6 @@ const isSectionExpanded = (sectionId: string) => {
                     </label>
                 </div>
 
-                <label class="citations-toggle">
-                    <input type="checkbox" :checked="widgetDisplay.launcher === false"
-                        @change="setDisplay('launcher', ($event.target as HTMLInputElement).checked ? false : null)">
-                    <span class="citations-toggle-track"><span class="citations-toggle-thumb"></span></span>
-                    <span class="citations-toggle-text">
-                        <span class="citations-toggle-title">Hide launcher — I'll use my own button</span>
-                        <span class="citations-toggle-desc">Open the chat from any element with <code>data-chattermate-open</code>, or call <code>ChatterMate.open()</code>.</span>
-                    </span>
-                </label>
             </div>
 
             <!-- Brand color + Typography Section -->
