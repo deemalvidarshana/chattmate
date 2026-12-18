@@ -154,6 +154,7 @@ const steps = [
     { label: 'Password', title: 'Set your password', description: 'Secure your account to finish creating your workspace.' },
 ]
 const step = ref(0)
+const acceptedLegalTerms = ref(false)
 const stepHeading = ref<HTMLHeadingElement | null>(null)
 const verificationHeading = ref<HTMLHeadingElement | null>(null)
 
@@ -178,6 +179,7 @@ function stepError(index: number): { message: string; field: string } | undefine
         passwordTouched.value = true
         if (!passwordMeetsPolicy.value) return { message: 'Use a password that meets all the requirements below the field.', field: 'adminPassword' }
         if (!passwordsMatch.value) return { message: 'Make sure both passwords match.', field: 'confirmPassword' }
+        if (!acceptedLegalTerms.value) return { message: 'Please confirm the Terms & Conditions and Privacy Policy.', field: 'signup-accept-legal' }
     }
 }
 
@@ -321,8 +323,7 @@ const handleSubmit = async () => {
                             <div v-if="passwordTouched" class="pw-meter">
                                 <div class="pw-track">
                                     <div class="pw-fill"
-                                         :style="{ width: `${(passwordStrength.score / 5) * 100}%` }"
-                                         :class="passwordStrength.score < 3 ? 'weak' : passwordStrength.score < 5 ? 'medium' : 'strong'"></div>
+                                         :style="{ width: `${(passwordStrength.score / 5) * 100}%` }"></div>
                                 </div>
                                 <ul class="pw-reqs">
                                     <li :class="{ met: passwordStrength.hasMinLength }">At least 8 characters</li>
@@ -347,11 +348,13 @@ const handleSubmit = async () => {
 
                         <div v-if="error" class="auth-error" role="alert">{{ error }}</div>
 
-                        <p v-if="step === 2" class="legal-note">
-                            By creating a workspace, you agree to the
-                            <a href="/terms.html" class="signup-link">Terms &amp; Conditions</a>.
-                            See our <a href="/privacy.html" class="signup-link">Privacy Policy</a>.
-                        </p>
+                        <div v-if="step === 2" class="legal-note">
+                            <input id="signup-accept-legal" v-model="acceptedLegalTerms" type="checkbox" required />
+                            <label for="signup-accept-legal">
+                                I agree to the <a href="/terms.html" class="signup-link">Terms &amp; Conditions</a>
+                                and acknowledge the <a href="/privacy.html" class="signup-link">Privacy Policy</a>.
+                            </label>
+                        </div>
 
                         <div class="wizard-actions">
                             <button v-if="step > 0" type="button" class="auth-back" :disabled="loading"
@@ -383,22 +386,19 @@ const handleSubmit = async () => {
 
 <style scoped>
 .field input.invalid {
-    border-color: color-mix(in srgb, var(--c-coral) 60%, transparent);
+    border-color: color-mix(in srgb, var(--auth-btn) 60%, transparent);
 }
 
-.field input:-webkit-autofill,
-.field input:-webkit-autofill:hover,
-.field input:-webkit-autofill:focus {
-    -webkit-box-shadow: 0 0 0 1000px var(--bg2) inset !important;
-    -webkit-text-fill-color: var(--text) !important;
-    caret-color: var(--text);
-    border: 1px solid var(--o12) !important;
-    transition: background-color 9999s ease-in-out 0s;
+.field input:is(:autofill, :-webkit-autofill) {
+    /* Signup stays light even when the application uses a dark theme. */
+    box-shadow: 0 0 0 1000px var(--auth-card) inset;
+    -webkit-text-fill-color: var(--auth-title);
+    caret-color: var(--auth-title);
 }
 
 .field-error {
     font-size: 12.5px;
-    color: var(--c-coral);
+    color: var(--auth-btn);
     margin: 0;
 }
 
@@ -415,13 +415,10 @@ const handleSubmit = async () => {
 
 .pw-fill {
     height: 100%;
+    background: var(--auth-btn);
     border-radius: 999px;
     transition: width 0.22s ease, background-color 0.22s ease;
 }
-
-.pw-fill.weak { background: var(--c-coral); }
-.pw-fill.medium { background: #e0b341; }
-.pw-fill.strong { background: var(--accent-solid); }
 
 .pw-reqs {
     list-style: none;
@@ -451,9 +448,9 @@ const handleSubmit = async () => {
 .pw-reqs li.met::before { content: '●'; color: var(--accent-ink); }
 
 .auth-error {
-    color: var(--c-coral);
-    background: color-mix(in srgb, var(--c-coral) 10%, transparent);
-    border: 1px solid color-mix(in srgb, var(--c-coral) 20%, transparent);
+    color: var(--auth-btn);
+    background: color-mix(in srgb, var(--auth-btn) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--auth-btn) 20%, transparent);
     border-radius: 10px;
     padding: 10px 14px;
     font-size: 13.5px;
@@ -468,10 +465,19 @@ const handleSubmit = async () => {
 }
 
 .legal-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
     font-size: 12.5px;
     line-height: 1.55;
     color: var(--faint);
     margin: -4px 0 0;
+}
+
+.legal-note input {
+    flex: 0 0 auto;
+    margin: 3px 0 0;
+    accent-color: var(--auth-btn);
 }
 
 .signup-progress {

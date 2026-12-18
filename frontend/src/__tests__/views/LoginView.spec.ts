@@ -49,23 +49,33 @@ vi.mock('@/composables/useEnterpriseFeatures', () => ({
 }))
 
 // Mock forgot password composable
-vi.mock('@/composables/useForgotPassword', () => ({
-  useForgotPassword: vi.fn(() => ({
-    isLoading: { value: false },
-    error: { value: '' },
-    success: { value: '' },
-    currentStep: { value: 1 },
-    email: { value: '' },
-    otp: { value: '' },
-    newPassword: { value: '' },
-    confirmPassword: { value: '' },
-    passwordValidation: { value: { score: 0, hasMinLength: false, hasUpperCase: false, hasLowerCase: false, hasNumber: false, hasSpecialChar: false } },
-    requestPasswordReset: vi.fn(),
-    verifyAndResetPassword: vi.fn(),
-    resetForm: vi.fn(),
-    goBackToEmailStep: vi.fn()
-  }))
-}))
+vi.mock('@/composables/useForgotPassword', async () => {
+  const { ref } = await import('vue')
+  return {
+    useForgotPassword: vi.fn(() => {
+      const currentStep = ref(1)
+      const email = ref('')
+      return {
+        isLoading: ref(false),
+        error: ref(''),
+        success: ref(''),
+        currentStep,
+        email,
+        otp: ref(''),
+        newPassword: ref(''),
+        confirmPassword: ref(''),
+        passwordValidation: ref({ score: 0, hasMinLength: false, hasUpperCase: false, hasLowerCase: false, hasNumber: false, hasSpecialChar: false }),
+        requestPasswordReset: vi.fn(async () => {
+          currentStep.value = 2
+          return true
+        }),
+        verifyAndResetPassword: vi.fn(),
+        resetForm: vi.fn(() => { currentStep.value = 1; email.value = '' }),
+        goBackToEmailStep: vi.fn(() => { currentStep.value = 1 }),
+      }
+    }),
+  }
+})
 
 // Mock Firebase services
 vi.mock('@/services/firebase', () => ({
@@ -132,6 +142,35 @@ describe('LoginView', () => {
     expect(wrapper.find('input[type="email"]').exists()).toBe(true)
     expect(wrapper.find('input[type="password"]').exists()).toBe(true)
     expect(wrapper.find('button[type="submit"]').exists()).toBe(true)
+  })
+
+  it('keeps the footer legal links without requiring consent again on sign-in', () => {
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
+    expect(wrapper.find('.legal-consent').exists()).toBe(false)
+    expect(wrapper.get('.legal-links a[href="/terms.html"]').text()).toBe('Terms of Service')
+    expect(wrapper.get('.legal-links a[href="/privacy.html"]').text()).toBe('Privacy Policy')
+  })
+
+  it('shows recovery inside the same card and returns to sign-in', async () => {
+    await wrapper.get('.forgot-link').trigger('click')
+    expect(wrapper.get('.form-panel #recovery-heading').text()).toBe('Reset Password')
+    expect(wrapper.get('.form-panel #forgot-email').exists()).toBe(true)
+    expect(wrapper.find('.modal-overlay').exists()).toBe(false)
+    expect(wrapper.find('#password').exists()).toBe(false)
+    expect(wrapper.get('.auth-visual').exists()).toBe(true)
+
+    await wrapper.get('#forgot-email').setValue('test@example.com')
+    await wrapper.get('.password-recovery .modal-submit-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.form-panel #recovery-heading').text()).toBe('Verify & Reset')
+    expect(wrapper.get('.form-panel #forgot-otp').exists()).toBe(true)
+    await wrapper.get('.modal-back-btn').trigger('click')
+    expect(wrapper.get('.form-panel #recovery-heading').text()).toBe('Reset Password')
+
+    await wrapper.get('[aria-label="Back to sign in"]').trigger('click')
+    expect(wrapper.get('.form-panel h1').text()).toBe('Welcome back')
+    expect(wrapper.get('#password').exists()).toBe(true)
+    expect(wrapper.find('#recovery-heading').exists()).toBe(false)
   })
 
   it('updates email and password inputs', async () => {
