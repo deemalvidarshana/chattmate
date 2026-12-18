@@ -263,4 +263,13 @@ function avatarText(activity: TicketActivity): string {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+@media (max-width: 768px) {
+  .feed-item { gap: 8px; }
+  .feed-body { max-height: min(420px, 60dvh); }
+  .item-header, .composer-actions, .visibility-toggle { flex-wrap: wrap; }
+  .item-text { overflow-wrap: anywhere; }
+  .composer-input { min-width: 0; max-width: 100%; font-size: 16px; }
+  .post-btn { min-height: 44px; }
+}
 </style>

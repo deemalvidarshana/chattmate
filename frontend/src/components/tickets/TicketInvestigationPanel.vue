@@ -231,4 +231,9 @@ const connectorWarning = computed(() => {
   font-size: 12.5px;
   color: var(--faint);
 }
+
+@media (max-width: 768px) {
+  .investigation-panel { min-width: 0; overflow-wrap: anywhere; }
+  .panel-head, .head-left, .head-meta { flex-wrap: wrap; }
+}
 </style>

@@ -463,4 +463,10 @@ onBeforeUnmount(() => {
     flex: 1;
   }
 }
+
+@media (max-width: 768px) {
+  .filter-input, .filter-select { min-width: 0; max-width: 100%; font-size: 16px; }
+  .filter-actions { flex-wrap: wrap; }
+  .apply-btn, .clear-btn, .filter-toggle-btn { min-height: 44px; }
+}
 </style>
