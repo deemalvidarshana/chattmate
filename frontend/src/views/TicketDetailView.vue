@@ -660,4 +660,18 @@ async function submitResolve() {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 768px) {
+  .ticket-detail-view { min-width: 0; padding: 14px 12px 28px; }
+  .detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .header-chips, .header-actions, .resolve-actions, .edit-actions { flex-wrap: wrap; }
+  .header-actions { margin-left: 0; }
+  .control { max-width: 100%; }
+  .control-select, .outcome-select { min-width: 0; max-width: 100%; font-size: 16px; }
+  .title-input, .resolve-textarea, .description-editor { max-width: 100%; }
+  .resolve-textarea, .description-editor { font-size: 16px; }
+  .original-title, .summary-card, .resolve-panel, .run-banner { overflow-wrap: anywhere; }
+  .resolve-panel, .summary-card { padding: 14px; }
+  .action-btn, .resolve-submit, .edit-save { min-height: 44px; }
+}
 </style>

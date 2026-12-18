@@ -699,4 +699,19 @@ onMounted(() => {
   height: 80px;
   font-size: var(--text-sm);
 }
+
+@media (max-width: 768px) {
+  .sentiment-analytics-container { min-width: 0; }
+  .metrics-overview { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+  .charts-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+  .metric-card, .chart-container { min-width: 0; padding: 12px; }
+  .negative-sessions-section { min-width: 0; max-width: 100%; overflow-x: auto; }
+  .sentiment-table { min-width: 530px; }
+  .session-details-modal { padding: 12px; }
+  .modal-content { width: 100%; max-height: calc(100dvh - 24px); }
+  .modal-header, .modal-body { padding: 12px; }
+  .close-btn { min-width: 44px; min-height: 44px; }
+  .message-header { flex-wrap: wrap; }
+  .message-text { overflow-wrap: anywhere; }
+}
 </style>

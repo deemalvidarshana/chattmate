@@ -422,4 +422,19 @@ async function submit() {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+@media (max-width: 768px) {
+  .modal-overlay {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  }
+  .modal { flex: 0 0 auto; }
+  .modal-header, .modal-body, .modal-footer { padding: 12px; }
+  .source-toggle, .priority-pills, .modal-footer { flex-wrap: wrap; }
+  .source-option, .btn-primary, .btn-secondary, .close-btn { min-height: 44px; }
+  .source-option { min-width: 0; }
+  .field-input, .field-textarea { min-width: 0; max-width: 100%; font-size: 16px; }
+  .draft-note { overflow-wrap: anywhere; }
+}
 </style>

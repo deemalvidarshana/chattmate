@@ -866,4 +866,10 @@ const confirmReassign = async () => {
   cursor: not-allowed;
   transform: none;
 }
+
+@media (max-width: 768px) {
+  .chat-info-sidebar, .chat-info-content { min-width: 0; overflow-wrap: anywhere; }
+  .end-chat-modal-content { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; }
+  .cancel-btn, .confirm-btn { min-height: 44px; }
+}
 </style>
