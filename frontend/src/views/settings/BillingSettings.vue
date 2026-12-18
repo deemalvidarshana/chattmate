@@ -397,4 +397,13 @@ onMounted(load)
 
 .muted { color: var(--muted); }
 .small { font-size: var(--text-xs); margin-top: var(--space-sm); }
+
+@media (max-width: 640px) {
+  .billing { padding: 16px; min-width: 0; }
+  .card { padding: 14px; overflow-wrap: anywhere; }
+  .plans, .fields { grid-template-columns: minmax(0, 1fr); }
+  .current, .plan__head, .checkout__actions { flex-wrap: wrap; gap: 10px; }
+  .fields input { box-sizing: border-box; width: 100%; min-width: 0; font-size: 16px; }
+  .btn { min-height: 44px; white-space: normal; }
+}
 </style>

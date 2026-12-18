@@ -749,4 +749,23 @@ function saveAll() {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 640px) {
+  .ticketing-settings { padding: 16px; min-width: 0; }
+  .section { padding: 14px; overflow-wrap: anywhere; }
+  .section-head-row, .toggle-row, .timeout-row, .webhook-row, .jira-row, .save-bar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .sla-table { min-width: 0; }
+  .sla-head, .sla-row {
+    grid-template-columns: minmax(0, .85fr) repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-inline: 8px;
+  }
+  .sla-input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
+  .template-input, .jira-select { box-sizing: border-box; max-width: 100%; font-size: 16px; }
+  .webhook-url { flex: 1 1 100%; max-width: 100%; white-space: normal; }
+  .save-btn { min-height: 44px; }
+}
 </style>

@@ -1645,4 +1645,17 @@ const chatterMateButtonText = computed(() => {
     font-size: 1rem;
   }
 }
+
+@media (max-width: 640px) {
+  .tabs { flex-wrap: wrap; align-items: stretch; }
+  .tab { flex: 1 1 160px; min-width: 0; min-height: 44px; white-space: normal; }
+  .tab-icon { flex: 0 0 auto; }
+  .tab-content { padding-inline: 14px; min-width: 0; }
+  .provider-grid { grid-template-columns: minmax(0, 1fr); }
+  .provider-card, .setup-form, .key-input-wrap .form-control, .plan-cell { min-width: 0; }
+  .provider-header, .action-area, .plan-row { flex-wrap: wrap; }
+  .provider-info, .provider-card, .voice-provider-card, .voice-toggle-row { overflow-wrap: anywhere; }
+  .form-control { font-size: 16px; }
+  .action-area .btn { min-height: 44px; }
+}
 </style>

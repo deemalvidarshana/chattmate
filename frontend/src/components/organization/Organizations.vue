@@ -866,4 +866,17 @@ onMounted(async () => {
     margin-left: 0;
   }
 }
+
+@media (max-width: 640px) {
+  .org-title { font-size: 26px; }
+  .card { padding: 16px; overflow-wrap: anywhere; }
+  .danger-row, .logo-row, .logo-actions, .card-head-row, .presets { flex-wrap: wrap; gap: 10px; }
+  .day-row { gap: 8px; }
+  .day-label { min-width: 76px; }
+  .time-select { min-width: 0; }
+  .field input, .select { box-sizing: border-box; min-width: 0; font-size: 16px; }
+  .save-bar { width: calc(100% - 24px); box-sizing: border-box; bottom: max(12px, env(safe-area-inset-bottom)); padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
+  .save-bar-actions { flex-wrap: wrap; margin-inline-start: auto; }
+  .save-bar-actions button { min-height: 44px; }
+}
 </style>

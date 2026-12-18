@@ -463,4 +463,11 @@ onMounted(fetchConnectors)
   color: var(--muted);
   line-height: 1.5;
 }
+
+@media (max-width: 640px) {
+  .preset-grid, .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .connector-row, .form-actions { flex-wrap: wrap; gap: 8px; }
+  .connector-info, .form-field { min-width: 0; overflow-wrap: anywhere; }
+  .field-input { box-sizing: border-box; max-width: 100%; font-size: 16px; }
+}
 </style>

@@ -497,4 +497,11 @@ const limitLabel = (m: { used: number; limit: number | null }) =>
   .plan-summary { flex-direction: column; align-items: flex-start; }
   .plan-price { text-align: left; }
 }
+
+@media (max-width: 640px) {
+  .usage-page { padding-inline: 16px; min-width: 0; }
+  .plan-summary, .plan-card-head, .meter-head { flex-wrap: wrap; gap: 8px; }
+  .plan-grid { grid-template-columns: minmax(0, 1fr); }
+  .plan-id, .plan-card, .meters { min-width: 0; overflow-wrap: anywhere; }
+}
 </style>

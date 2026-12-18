@@ -933,4 +933,13 @@ input:checked + .slider:before {
   }
 }
 
+
+@media (max-width: 640px) {
+  .settings-page { padding-inline: 16px; min-width: 0; }
+  .settings-card { padding: 14px; overflow-wrap: anywhere; }
+  .profile-row, .profile-pic-actions, .role-row, .notification-row { flex-wrap: wrap; gap: 10px; }
+  .form-group input { box-sizing: border-box; min-width: 0; font-size: 16px; }
+  .save-bar, .saved-bar { box-sizing: border-box; max-width: calc(100% - 24px); flex-wrap: wrap; gap: 8px; }
+  .save-bar-actions { flex-wrap: wrap; }
+}
 </style> 

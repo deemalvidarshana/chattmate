@@ -1178,4 +1178,10 @@ onMounted(async () => {
     flex-wrap: wrap;
   }
 }
+
+@media (max-width: 640px) {
+  .people-table { min-width: 0; }
+  .kpi-card { min-width: 0; overflow-wrap: anywhere; }
+  .modal-actions { flex-wrap: wrap; gap: 8px; }
+}
 </style>

@@ -242,4 +242,13 @@ const saveAgent = async () => {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+@media (max-width: 640px) {
+  .tg-modal { padding: 12px; }
+  .tg-modal-content { min-width: 0; max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .tg-actions { flex-wrap: wrap; }
+  .tg-input { min-width: 0; font-size: 16px; }
+  .tg-btn, .tg-close-btn { min-height: 44px; }
+  .tg-steps, .tg-connected-note { overflow-wrap: anywhere; }
+}
 </style>

@@ -247,4 +247,15 @@ const onInvite = async () => {
     flex: 1;
   }
 }
+
+@media (max-width: 640px) {
+  .human-agent-container { padding: 16px; min-width: 0; }
+  .page-header, .header-actions { gap: 12px; }
+  .header-actions { flex-wrap: wrap; width: 100%; }
+  .search-box { flex: 1 1 180px; min-width: 0; }
+  .search-box input { font-size: 16px; }
+  .invite-btn { min-height: 44px; }
+  .tab-pills { flex-wrap: wrap; }
+  .tab-pill { min-height: 44px; }
+}
 </style>

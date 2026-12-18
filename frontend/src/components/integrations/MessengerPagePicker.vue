@@ -123,4 +123,9 @@ const choose = (pageId: string) => {
   color: var(--muted);
   flex-shrink: 0;
 }
+
+@media (max-width: 640px) {
+  .picker-row { min-height: 44px; }
+  .picker-name { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+}
 </style>
