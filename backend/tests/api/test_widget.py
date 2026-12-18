@@ -22,7 +22,7 @@ from fastapi import FastAPI
 from app.models.widget import Widget
 from app.models.user import User
 from app.models.agent import Agent, AgentType
-from app.models.agent import AgentCustomization
+from app.models.agent import AgentCustomization, ChatStyle
 from uuid import UUID, uuid4
 from types import SimpleNamespace
 from app.api import widget as widget_router
@@ -203,3 +203,25 @@ def test_get_widget_data_without_token(client: TestClient, test_widget: Widget):
     # This endpoint may return 200 if no auth is required, or 401 if auth is required
     # The test setup determines what's required
     assert response.status_code in [200, 401]
+
+
+@pytest.mark.parametrize("style", [ChatStyle.CHATBOT, ChatStyle.ASK_ANYTHING, ChatStyle.AURORA])
+def test_email_opt_in_for_fresh_visitors(client: TestClient, db, test_widget: Widget, style):
+    agent = db.get(Agent, test_widget.agent_id)
+    if agent.customization is None:
+        agent.customization = AgentCustomization()
+    agent.customization.chat_style = style
+    agent.customization.collect_email = True
+    db.commit()
+
+    url = f"/api/v1/widgets/{test_widget.id}"
+    assert client.get(url).status_code == 401
+
+    start = client.get(url, params={"email": "widget-email-fixture@example.com"})
+    assert start.status_code == 200
+    first = start.json()
+    assert first["agent"]["customization"]["collect_email"] is True
+
+    resume = client.get(url, headers={"Authorization": f"Bearer {first['token']}"})
+    assert resume.status_code == 200
+    assert resume.json()["customer_id"] == first["customer_id"]

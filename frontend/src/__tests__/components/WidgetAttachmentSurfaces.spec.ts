@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import WidgetBuilder from '@/webclient/WidgetBuilder.vue'
 import AgentChatPreviewPanel from '@/components/agent/AgentChatPreviewPanel.vue'
 
-const socket = vi.hoisted(() => ({ connect: vi.fn(), send: vi.fn(), takeover: vi.fn(), seedHistory: false }))
+const socket = vi.hoisted(() => ({ connect: vi.fn(), send: vi.fn(), takeover: vi.fn(), seedHistory: false, freshVisitor: false }))
 vi.mock('@/composables/useWidgetSocket', async () => {
   const { ref } = await import('vue')
   const fn = vi.fn
@@ -13,7 +13,7 @@ vi.mock('@/composables/useWidgetSocket', async () => {
       messages: ref(socket.seedHistory ? [{
         message: 'An existing message', message_type: 'user', created_at: '2026-12-18T00:00:00Z', session_id: 'session',
       }] : []), loading: ref(false), loadingHistory: ref(false), errorMessage: ref(''), showError: ref(false),
-      hasStartedChat: ref(true), connectionStatus: ref('connected'), humanAgent: ref({}),
+      hasStartedChat: ref(!socket.freshVisitor), connectionStatus: ref('connected'), humanAgent: ref({}),
       currentForm: ref(null), currentSessionId: ref('session'), sendMessage: socket.send,
       connect: socket.connect, onTakeover: socket.takeover, setToken: fn(), setWidgetId: fn(), cleanup: fn(),
       endChat: fn(), loadChatHistory: fn(), submitRating: fn(), submitForm: fn(), getWorkflowState: fn(),
@@ -36,7 +36,7 @@ const widgetId = 'local-widget-fixture'
 const clip = '[aria-label="Add attachment"]'
 const response = (
   enabled: boolean, chatStyle = 'CHATBOT', human = false, mimeTypes = ['text/plain'],
-  preferences: { allow_new_chat?: boolean; show_ai_disclaimer?: boolean } = {},
+  preferences: { allow_new_chat?: boolean; show_ai_disclaimer?: boolean; collect_email?: boolean } = {},
 ) => ({
   ok: true, status: 200, json: async () => ({
     token: 'fixture-session',
@@ -49,7 +49,7 @@ const response = (
 
 async function renderWidget(
   enabled: boolean, chatStyle: string, preview = false, human = false,
-  preferences: { allow_new_chat?: boolean; show_ai_disclaimer?: boolean } = {},
+  preferences: { allow_new_chat?: boolean; show_ai_disclaimer?: boolean; collect_email?: boolean } = {},
 ) {
   // The dashboard iframe and the public script embed both mount WidgetBuilder.
   window.history.replaceState(null, '', preview ? '/?dashboard_preview=1' : '/')
@@ -70,6 +70,7 @@ describe('scoped visitor attachments across preview and live widget', () => {
     vi.clearAllMocks()
     request.mockReset()
     socket.seedHistory = false
+    socket.freshVisitor = false
     socket.connect.mockResolvedValue(true)
     socket.send.mockResolvedValue(undefined)
     vi.stubGlobal('fetch', request)
@@ -197,6 +198,43 @@ describe('scoped visitor attachments across preview and live widget', () => {
     expect(wrapper.find(clip).exists()).toBe(true)
     expect(wrapper.get('input[aria-label="Choose files"]').attributes('accept')).toBe('application/pdf')
     expect(wrapper.find('[aria-label="Files ready to send"]').exists()).toBe(false)
+  })
+
+  it.each(['CHATBOT', 'ASK_ANYTHING', 'AURORA'])('requires email before opening a fresh %s chat when opted in', async (chatStyle) => {
+    socket.freshVisitor = true
+    const preferences = { collect_email: true, allow_new_chat: true }
+    window.__INITIAL_DATA__ = { widgetId, customization: { chat_style: chatStyle, ...preferences } }
+    request.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ detail: 'Unauthorized' }) })
+
+    const wrapper = mount(WidgetBuilder, { props: { widgetId, token: 'fixture-session' }, attachTo: document.body })
+    mounts.push(wrapper)
+    await flushPromises()
+
+    expect(wrapper.find('.cm-email-gate').exists()).toBe(true)
+    expect(wrapper.find('.askai').exists()).toBe(false)
+    expect(wrapper.find('.chat-input').exists()).toBe(false)
+    expect(socket.connect).not.toHaveBeenCalled()
+
+    await wrapper.get('.cm-email-gate-input').setValue('invalid')
+    await wrapper.get('.cm-email-gate-btn').trigger('click')
+    expect(wrapper.get('.cm-email-gate-error').text()).toContain('valid email')
+    expect(request).toHaveBeenCalledTimes(1)
+
+    request.mockResolvedValueOnce(response(false, chatStyle, false, undefined, preferences))
+    await wrapper.get('.cm-email-gate-input').setValue('fixture@example.com')
+    await wrapper.get('.cm-email-gate-btn').trigger('click')
+    await flushPromises()
+
+    expect(new URL(request.mock.calls[1][0]).searchParams.get('email')).toBe('fixture@example.com')
+    expect(socket.connect).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('.cm-email-gate').exists()).toBe(false)
+  })
+
+  it('keeps the open conversation for a returning visitor when email is required', async () => {
+    socket.seedHistory = true
+    const wrapper = await renderWidget(true, 'CHATBOT', false, false, { collect_email: true })
+    expect(wrapper.find('.cm-email-gate').exists()).toBe(false)
+    expect(wrapper.text()).toContain('An existing message')
   })
 
   it('shows the staged draft setting in the styling preview without enabling uploads there', async () => {

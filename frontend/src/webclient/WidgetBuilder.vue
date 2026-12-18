@@ -422,7 +422,7 @@ const isMessageInputEnabled = computed(() => {
         return connectionStatus.value === 'connected' && !loading.value
     }
 
-    // When email collection is off (Ask AI, or collect_email disabled), don't require email
+    // When email collection is off, don't require email
     if (!shouldCollectEmail.value) {
 
         return connectionStatus.value === 'connected' && !loading.value
@@ -2086,8 +2086,8 @@ const citationTooltip = (src: { name?: string; type?: string }) => {
     return label === type ? type : `${label} · ${type}`
 }
 
-// Pre-chat email gate: only when the agent opts in (and never for the gate-less Ask AI layout)
-const shouldCollectEmail = computed(() => customization.value.collect_email === true && !isAskAnythingStyle.value)
+// The explicit opt-in applies regardless of the widget's selected layout.
+const shouldCollectEmail = computed(() => customization.value.collect_email === true)
 
 // Pre-chat email gate: when the agent collects email, show a small form first (like a
 // workflow step). The chat (welcome message + quick actions + input) only appears once a
@@ -2213,7 +2213,7 @@ const containerStyles = computed(() => {
 })
 
 const shouldShowWelcomeMessage = computed(() => {
-    return isAskAnythingStyle.value && messages.value.length === 0
+    return isAskAnythingStyle.value && messages.value.length === 0 && !showEmailGate.value
 })
 
 // Message kinds the palette deliberately doesn't render: they need the chat panel's
