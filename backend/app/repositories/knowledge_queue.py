@@ -17,11 +17,14 @@ limitations under the License.
 from sqlalchemy.orm import Session
 from app.models.knowledge_queue import KnowledgeQueue, ProcessingStage, QueueStatus
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from app.core.logger import get_logger
 from app.core.logger import get_logger
 
 logger = get_logger(__name__)
+
+_WORKER_LEASE_KEY = "_leased_knowledge_worker"
+_RESTART_RETRIED_KEY = "_retried_after_worker_restart"
 
 
 class KnowledgeQueueRepository:
@@ -81,11 +84,61 @@ class KnowledgeQueueRepository:
             row.status = QueueStatus.PROCESSING
             row.processing_stage = ProcessingStage.NOT_STARTED
             row.progress_percentage = 0.0
+            row.queue_metadata = {**(row.queue_metadata or {}), _WORKER_LEASE_KEY: True}
             claimed.append(row.id)
         self.db.commit()
         if claimed:
             logger.info(f"Claimed {len(claimed)} knowledge queue item(s): {claimed}")
         return claimed
+
+    def recover_interrupted_jobs(self) -> tuple[int, int]:
+        """Recover abandoned rows while the caller owns the worker lease.
+
+        A left-over row from a lease-aware worker can be recovered immediately.
+        Legacy rows get a grace period in case an old worker is still draining
+        during rollout. Retry web crawls once, only before vector writes can
+        have started. Other jobs fail visibly rather than replaying side effects.
+        """
+        cutoff = datetime.now(timezone.utc) - timedelta(minutes=15)
+        rows = (
+            self.db.query(KnowledgeQueue)
+            .filter(KnowledgeQueue.status == QueueStatus.PROCESSING)
+            .with_for_update(skip_locked=True)
+            .all()
+        )
+        retried = failed = 0
+        for row in rows:
+            metadata = row.queue_metadata or {}
+            updated = row.updated_at or row.created_at
+            if updated and updated.tzinfo is None:
+                updated = updated.replace(tzinfo=timezone.utc)
+            if not metadata.get(_WORKER_LEASE_KEY) and (updated is None or updated >= cutoff):
+                continue
+            if (
+                row.source_type in ("website", "sitemap")
+                and row.processing_stage in (ProcessingStage.NOT_STARTED, ProcessingStage.CRAWLING)
+                and not metadata.get(_RESTART_RETRIED_KEY)
+            ):
+                row.queue_metadata = {**metadata, _RESTART_RETRIED_KEY: True}
+                row.status = QueueStatus.PENDING
+                row.processing_stage = ProcessingStage.NOT_STARTED
+                row.progress_percentage = 0.0
+                row.total_items = 0
+                row.processed_items = 0
+                row.crawled_urls = []
+                row.error = None
+                retried += 1
+            else:
+                row.status = QueueStatus.FAILED
+                row.error = (
+                    "Processing was interrupted before it finished. "
+                    "Try again with a smaller source. For a website, use This page only."
+                )
+                failed += 1
+        self.db.commit()
+        if retried or failed:
+            logger.warning("Recovered interrupted knowledge jobs: retried=%s failed=%s", retried, failed)
+        return retried, failed
 
     def update_status(self, queue_id: int, status: QueueStatus, error: Optional[str] = None) -> bool:
         item = self.db.query(KnowledgeQueue).filter(

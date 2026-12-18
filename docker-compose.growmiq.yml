@@ -140,6 +140,8 @@ services:
       DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@db:5432/chattermate
       REDIS_URL: redis://redis:6379/0
       REDIS_ENABLED: "true"
+      # Keep website crawling and document embedding in separate phases.
+      ENABLE_IMMEDIATE_EMBEDDING: "false"
       EMBEDDING_MAX_WORKERS: "1"
       KB_MAX_WORKERS: "1"
       EMBEDDING_SINGLE_THREADED: "true"

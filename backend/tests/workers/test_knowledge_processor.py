@@ -50,7 +50,7 @@ def mock_queue_repo(mock_queue_item):
     # returns their ids, so a second worker replica takes different rows rather
     # than embedding the same documents twice. get_pending() is still on the
     # repository as a plain read, but the worker no longer uses it to take work.
-    repo.claim_pending.return_value = [mock_queue_item.id]
+    repo.claim_pending.side_effect = [[mock_queue_item.id], []]
     repo.get_pending.return_value = [mock_queue_item]
     return repo
 
@@ -69,7 +69,13 @@ async def mock_dependencies(mock_db, mock_queue_repo, mock_knowledge_manager):
     mock_session_local.return_value.__enter__ = MagicMock(return_value=mock_db)
     mock_session_local.return_value.__exit__ = MagicMock(return_value=False)
 
-    with patch('app.workers.knowledge_processor.SessionLocal', mock_session_local), \
+    conn = MagicMock()
+    conn.execute.return_value.scalar_one.return_value = True
+    engine = MagicMock()
+    engine.connect.return_value.execution_options.return_value.__enter__.return_value = conn
+
+    with patch('app.workers.knowledge_processor.engine', engine), \
+         patch('app.workers.knowledge_processor.SessionLocal', mock_session_local), \
          patch('app.workers.knowledge_processor.KnowledgeQueueRepository', return_value=mock_queue_repo), \
          patch('app.workers.knowledge_processor.KnowledgeManager', return_value=mock_knowledge_manager), \
          patch('app.workers.knowledge_processor.send_fcm_notification', new_callable=AsyncMock) as mock_fcm:
@@ -77,7 +83,8 @@ async def mock_dependencies(mock_db, mock_queue_repo, mock_knowledge_manager):
             'db': mock_db,
             'queue_repo': mock_queue_repo,
             'knowledge_manager': mock_knowledge_manager,
-            'fcm': mock_fcm
+            'fcm': mock_fcm,
+            'lease_connection': conn
         }
 
 @pytest.mark.asyncio
@@ -149,14 +156,20 @@ async def test_run_processor_success(mock_dependencies):
     assert not PROCESSOR_STATUS["is_running"]
     assert PROCESSOR_STATUS["error"] is None
     assert isinstance(PROCESSOR_STATUS["last_run"], str)
-    mock_dependencies['queue_repo'].claim_pending.assert_called_once()
+    queue = mock_dependencies["queue_repo"]
+    assert queue.claim_pending.call_count == 2
+    assert all(call.kwargs == {"limit": 1} for call in queue.claim_pending.call_args_list)
+    queue.recover_interrupted_jobs.assert_called_once()
+    lease_calls = mock_dependencies["lease_connection"].execute.call_args_list
+    assert "pg_try_advisory_lock" in str(lease_calls[0].args[0])
+    assert "pg_advisory_unlock" in str(lease_calls[-1].args[0])
     mock_dependencies['knowledge_manager'].process_knowledge.assert_awaited_once()
 
 @pytest.mark.asyncio
 async def test_run_processor_no_pending_items(mock_dependencies):
     """Test processor run with no pending items"""
     # Setup
-    mock_dependencies['queue_repo'].claim_pending.return_value = []
+    mock_dependencies['queue_repo'].claim_pending.side_effect = [[]]
     
     # Execute
     await run_processor()
@@ -179,6 +192,18 @@ async def test_run_processor_error(mock_dependencies):
     from app.api.knowledge import PROCESSOR_STATUS
     assert not PROCESSOR_STATUS["is_running"]
     assert PROCESSOR_STATUS["error"] == error_message
+
+@pytest.mark.asyncio
+async def test_worker_recovery_does_not_touch_queue_owned_by_another_worker(mock_dependencies):
+    connection = mock_dependencies["lease_connection"]
+    connection.execute.return_value.scalar_one.return_value = False
+
+    await run_processor()
+
+    connection.execute.assert_called_once()
+    mock_dependencies["queue_repo"].recover_interrupted_jobs.assert_not_called()
+    mock_dependencies["queue_repo"].claim_pending.assert_not_called()
+
 
 # ---------------------------------------------------------------------------
 # Vector agent-filter re-assert

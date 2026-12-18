@@ -15,8 +15,9 @@ limitations under the License.
 """
 
 import pytest
+from datetime import datetime, timedelta, timezone
 from app.repositories.knowledge_queue import KnowledgeQueueRepository
-from app.models.knowledge_queue import KnowledgeQueue, QueueStatus
+from app.models.knowledge_queue import KnowledgeQueue, ProcessingStage, QueueStatus
 from app.models.user import User
 from uuid import uuid4
 
@@ -147,4 +148,55 @@ def test_update_status_with_error(queue_repo, test_queue_item):
 def test_update_status_nonexistent(queue_repo):
     """Test updating status of nonexistent queue item"""
     success = queue_repo.update_status(999, QueueStatus.COMPLETED)
-    assert success is False 
+    assert success is False
+def test_interrupted_crawls_retry_once_without_replaying_index_writes(queue_repo, db, test_organization_id):
+    now = datetime.now(timezone.utc)
+    old = now - timedelta(hours=1)
+
+    def add(source, status, updated, stage=ProcessingStage.CRAWLING, metadata=None):
+        row = KnowledgeQueue(
+            organization_id=test_organization_id,
+            source_type="website",
+            source=f"https://example.com/{source}",
+            status=status,
+            processing_stage=stage,
+            progress_percentage=18.0,
+            crawled_urls=["https://example.com/one"],
+            created_at=old,
+            updated_at=updated,
+            queue_metadata=metadata,
+        )
+        db.add(row)
+        return row
+
+    stale = add("stale", QueueStatus.PROCESSING, old, metadata={"max_links": 25})
+    no_update = add("no-update", QueueStatus.PROCESSING, None)
+    recent_legacy = add("legacy", QueueStatus.PROCESSING, now)
+    recent_leased = add("leased", QueueStatus.PROCESSING, now,
+                        metadata={"_leased_knowledge_worker": True})
+    indexing = add("indexing", QueueStatus.PROCESSING, old, ProcessingStage.EMBEDDING)
+    pending = add("pending", QueueStatus.PENDING, old)
+    complete = add("complete", QueueStatus.COMPLETED, old)
+    db.commit()
+
+    assert queue_repo.recover_interrupted_jobs() == (3, 1)
+    assert queue_repo.recover_interrupted_jobs() == (0, 0)
+    for row in (stale, no_update, recent_leased):
+        assert row.status == QueueStatus.PENDING
+        assert row.processing_stage == ProcessingStage.NOT_STARTED
+        assert row.progress_percentage == 0
+        assert row.crawled_urls == []
+        assert row.error is None
+    assert stale.queue_metadata["max_links"] == 25
+    assert recent_legacy.status == QueueStatus.PROCESSING
+    assert indexing.status == QueueStatus.FAILED
+    assert pending.status == QueueStatus.PENDING
+    assert complete.status == QueueStatus.COMPLETED
+
+    # Claim the recovered crawl, then simulate another worker interruption.
+    stale.priority = 100
+    db.commit()
+    assert queue_repo.claim_pending(limit=1) == [stale.id]
+    assert queue_repo.recover_interrupted_jobs() == (0, 1)
+    assert stale.status == QueueStatus.FAILED
+    assert "interrupted" in stale.error
