@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AgentCustomizationView from '@/components/agent/AgentCustomizationView.vue'
 import type { AgentWithCustomization } from '@/types/agent'
 import { agentService } from '@/services/agent'
+import { toast } from 'vue-sonner'
 
+vi.mock('vue-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/services/agent', () => ({ agentService: { updateCustomization: vi.fn() } }))
 vi.mock('@/config/api', () => ({ getGoogleFontsApiKey: () => '' }))
 vi.mock('@/utils/storage', () => ({ useSubscriptionStorage: () => ({}) }))
@@ -17,6 +19,8 @@ const fixture = { id: 'agent-1', allow_attachments: false } as AgentWithCustomiz
 describe('Widget features is the only visitor file upload switch', () => {
   beforeEach(() => {
     save.mockReset()
+    vi.mocked(toast.success).mockClear()
+    vi.mocked(toast.error).mockClear()
   })
 
   it.each([true, false])('saves uploads=%s without using Advanced', async (enabled) => {
@@ -34,6 +38,26 @@ describe('Widget features is the only visitor file upload switch', () => {
     expect(save).toHaveBeenCalledTimes(1)
     expect(save).toHaveBeenCalledWith(fixture.id, expect.anything(), enabled)
     expect(wrapper.emitted('settings-saved')?.[0][1]).toBe(enabled)
+    expect(toast.success).toHaveBeenCalledWith('Customization saved successfully!', {
+      duration: 4000, closeButton: true,
+    })
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(wrapper.find('.save-message').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows failed saves in the standard toast and keeps the form usable', async () => {
+    save.mockRejectedValueOnce(new Error('Could not save'))
+    const wrapper = mount(AgentCustomizationView, { props: { agent: fixture } })
+    await wrapper.get('.save-button').trigger('click')
+    await flushPromises()
+    expect(toast.error).toHaveBeenCalledWith('Could not save', {
+      duration: 4000, closeButton: true,
+    })
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(wrapper.find('.save-message').exists()).toBe(false)
+    expect(wrapper.emitted('settings-saved')).toBeUndefined()
+    expect(wrapper.get<HTMLButtonElement>('.save-button').element.disabled).toBe(false)
     wrapper.unmount()
   })
 
