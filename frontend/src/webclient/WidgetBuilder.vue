@@ -117,6 +117,17 @@ const handleInputSync = (event: Event) => {
 
 // MutationObserver to detect DOM changes and re-setup listeners
 let domObserver: MutationObserver | null = null
+let widgetUnmounted = false
+const pendingNativeListenerSetups = new Set<ReturnType<typeof setTimeout>>()
+
+const scheduleNativeListenerSetup = (delay: number) => {
+    if (widgetUnmounted) return
+    const timer = setTimeout(() => {
+        pendingNativeListenerSetups.delete(timer)
+        setupNativeEventListeners()
+    }, delay)
+    pendingNativeListenerSetups.add(timer)
+}
 
 const setupDOMObserver = () => {
     if (domObserver) {
@@ -473,9 +484,7 @@ const sendMessage = async () => {
 
     // Re-setup native event listeners after message is sent
     // The DOM might have changed, so we need to reattach listeners
-    setTimeout(() => {
-        setupNativeEventListeners()
-    }, 500)
+    scheduleNativeListenerSetup(500)
 }
 
 // Send a predefined quick-action: reuse the normal send path with the label text.
@@ -1098,14 +1107,14 @@ watch(() => messages.value, (newMessages) => {
 // Watch for connection status changes to set up event listeners when needed
 watch(connectionStatus, (newStatus, oldStatus) => {
     if (newStatus === 'connected' && oldStatus !== 'connected') {
-        setTimeout(setupNativeEventListeners, 100)
+        scheduleNativeListenerSetup(100)
     }
 })
 
 // Watch for messages to set up event listeners when chat becomes active
 watch(() => messages.value.length, (newLength, oldLength) => {
     if (newLength > 0 && oldLength === 0) {
-        setTimeout(setupNativeEventListeners, 100)
+        scheduleNativeListenerSetup(100)
     }
 })
 
@@ -1936,6 +1945,7 @@ const handleStartNewConversation = async () => {
 
 onMounted(async () => {
     await initializeWidget()
+    if (widgetUnmounted) return
     setupEventListeners()
 
     // Setup DOM observer to detect changes
@@ -1957,7 +1967,7 @@ onMounted(async () => {
 
     // Initial setup with intelligent timing
     if (shouldSetupListeners()) {
-        setTimeout(setupNativeEventListeners, 100)
+        scheduleNativeListenerSetup(100)
     } else {
         // If no immediate need, wait for DOM changes to trigger setup
         // Event listeners will be set up when connection is established or messages arrive
@@ -1965,6 +1975,9 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+    widgetUnmounted = true
+    pendingNativeListenerSetups.forEach(timer => clearTimeout(timer))
+    pendingNativeListenerSetups.clear()
     endVoiceCall()
     window.removeEventListener('message', handleParentWidgetMessage)
 
