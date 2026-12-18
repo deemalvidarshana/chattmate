@@ -1511,8 +1511,17 @@ onMounted(() => {
   .tool-card, .tool-card-main, .tool-meta, .tool-card-actions { min-width: 0; }
   .tool-name, .tool-desc, .test-result, .list-item code, .modal-tools-list .tool-name p { overflow-wrap: anywhere; }
   .tool-badge, .tool-status { flex-shrink: 0; }
-  .modal-content { max-width: 100%; max-height: calc(100dvh - 24px); }
-  .modal-body { min-height: 0; }
+  .modal-overlay { padding: 12px; }
+  .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-width: 100%;
+    max-height: calc(100dvh - 24px);
+    overflow: hidden;
+  }
+  .modal-header, .modal-footer { flex-shrink: 0; }
+  .modal-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .modal-footer button { min-height: 44px; }
   .modal-tools-list .list-header { display: none; }
   .modal-tools-list .tool-row { flex-wrap: wrap; gap: 8px; }
   .modal-tools-list .name-cell { flex: 1 1 100%; }
