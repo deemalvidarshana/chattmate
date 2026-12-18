@@ -80,6 +80,72 @@ class DeploymentBoundaryTests(unittest.TestCase):
             self.assertFalse(releases[0].exists())
             self.assertTrue(all(path.is_dir() for path in releases[1:]))
 
+    def test_retention_retries_partial_image_removal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ids = {}
+            releases = []
+            for n in range(4):
+                ver = str(n + 1)
+                path = root / (ver * 40 + '-release')
+                path.mkdir()
+                releases.append(path)
+                images = {}
+                for suffix, component in enumerate(ci.DOCKERFILES):
+                    tag = f'chattermate-ci-{component}:{ver * 40}'
+                    ids[tag] = 'sha256:' + ver * 63 + str(suffix)
+                    images[component] = {'tag': tag, 'id': ids[tag], 'inputs': 'a' * 64}
+                ci.write_json_atomic(path / 'verified-release.json', {'verified_at': ver, 'images': images})
+            front = 'chattermate-ci-frontend:' + '1' * 40
+            back = 'chattermate-ci-backend:' + '1' * 40
+            removed = []
+
+            def remove(*cmd):
+                tag = cmd[-1]
+                if tag == front and front not in removed:
+                    removed.append(front)
+                    raise ci.subprocess.CalledProcessError(1, cmd)
+                ids.pop(tag)
+
+            with patch.object(ci, 'image_id', side_effect=ids.get), patch.object(ci, 'run', side_effect=remove), \
+                 patch.object(ci, 'container_image_ids', return_value=set()):
+                with self.assertRaises(ci.subprocess.CalledProcessError):
+                    ci.retain_releases(root, releases[3])
+                self.assertTrue((releases[0] / 'retention-pending.json').is_file())
+                self.assertNotIn(back, ids)
+                ci.retain_releases(root, releases[3])
+            self.assertNotIn(front, ids)
+            self.assertFalse(releases[0].exists())
+
+    def test_incomplete_retention_ignores_legacy_and_preserves_previous_image(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            owned = {}
+            paths = {}
+            for n in range(7):
+                ver = str(n)
+                path = root / (ver * 40 + '-release')
+                path.mkdir()
+                paths[n] = path
+                tag = 'chattermate-ci-backend:' + ver * 40
+                if n != 0:  # Unmarked legacy folder.
+                    owned[tag] = 'sha256:' + ver * 64
+                    ci.write_json_atomic(path / 'managed-builds.json', {'backend': {'id': owned[tag], 'tag': tag}})
+                os.utime(path, (1000 + n, 1000 + n))
+
+            previous_id = owned['chattermate-ci-backend:' + '1' * 40]
+            verified = {name: {'tag': f'chattermate-ci-{name}:' + '6' * 40,
+                               'id': 'sha256:' + '6' * 64, 'inputs': 'b' * 64}
+                        for name in ci.DOCKERFILES}
+            ci.write_json_atomic(paths[6] / 'verified-release.json',
+                                 {'verified_at': '6', 'images': verified, 'previous': [previous_id]})
+            with patch.object(ci, 'image_id', side_effect=owned.get), patch.object(ci, 'run') as run, \
+                 patch.object(ci, 'container_image_ids', return_value=set()):
+                ci.retain_incomplete_releases(root)
+            run.assert_called_once_with('docker', 'image', 'rm', 'chattermate-ci-backend:' + '2' * 40)
+            self.assertFalse(paths[2].exists())
+            self.assertTrue(all(path.is_dir() for n, path in paths.items() if n != 2))
+
     def test_unrecognized_ssh_commands_cannot_execute_deployment(self):
         for command in ('bash', 'rm -rf /', 'deploy ' + 'a' * 40 + '; id', 'deploy ../main'):
             with self.subTest(command=command), patch.dict(os.environ, {'SSH_ORIGINAL_COMMAND': command}):
