@@ -135,6 +135,18 @@ describe('OAuth login popups', () => {
     expect(url.searchParams.get('client_id')).toBe('FBAPP')
   })
 
+  it('opens Unified Instagram Login without adding publishing or ads scopes', () => {
+    const url = capturePopupUrl(() => runBusinessLogin({
+      appId: 'FBAPP', configId: 'IGCFG', graphVersion: 'v27.0',
+      redirectUri: 'https://app.test/cb.html', unifiedInstagram: true,
+    }))
+    expect(url.hostname).toBe('www.facebook.com')
+    expect(url.searchParams.get('config_id')).toBe('IGCFG')
+    expect(url.searchParams.get('prompt')).toBe('login')
+    expect(url.searchParams.get('response_type')).toBe('code')
+    expect(url.searchParams.has('scope')).toBe(false)
+    expect(url.searchParams.get('state')).toBeTruthy()
+  })
   it('rejects when the browser blocks the popup', async () => {
     vi.stubGlobal('open', () => null)
     await expect(
