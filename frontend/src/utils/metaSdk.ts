@@ -156,6 +156,8 @@ export interface BusinessLoginConfig {
   appId: string
   configId: string
   graphVersion: string
+  /** Unified Instagram Login lets clients pick Instagram or Facebook. */
+  unifiedInstagram?: boolean
   /** window.location.origin + META_OAUTH_CALLBACK_PATH */
   redirectUri: string
 }
@@ -231,6 +233,7 @@ export const runBusinessLogin = (config: BusinessLoginConfig): Promise<string> =
       redirect_uri: config.redirectUri,
       state,
       display: 'popup',
+      ...(config.unifiedInstagram ? { prompt: 'login' } : {}),
     }).toString())
 
 /**

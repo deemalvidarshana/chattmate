@@ -16,6 +16,7 @@ limitations under the License.
 
 import hashlib
 import hmac
+import json
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import urlparse
@@ -39,6 +40,8 @@ from app.channels.meta_base import (
     WINDOW_HOURS,
 )
 from app.core.config import settings
+from app.core.security import encrypt_api_key
+from app.models.channels import ChannelAccount
 
 
 def _host(url: str) -> str:
@@ -283,22 +286,36 @@ class TestMessengerInstagramParse:
         assert get_adapter("messenger").parse_inbound(payload) == []
 
 
+def _instagram_account(login_mode=None):
+    credentials = {"access_token": "IGTOKEN"}
+    if login_mode is not None:
+        credentials["login_mode"] = login_mode
+    return ChannelAccount(
+        external_account_id="IG_ACCOUNT_1",
+        encrypted_credentials=encrypt_api_key(json.dumps(credentials)),
+    )
+
+
 class TestInstagramTransport:
     """Instagram Login accounts hold an Instagram user token, which the Facebook
     graph rejects — every call for them must go to graph.instagram.com."""
 
     @pytest.mark.asyncio
-    async def test_instagram_sends_via_graph_instagram(self, graph_client, monkeypatch):
+    @pytest.mark.parametrize(("login_mode", "base", "path"), [
+        (None, GRAPH_INSTAGRAM_BASE, "/me/messages"),
+        ("unified", GRAPH_BASE, "/IG_ACCOUNT_1/messages"),
+    ])
+    async def test_instagram_routes_messages_by_login_mode(self, graph_client, login_mode, base, path):
         adapter = get_adapter("instagram")
-        monkeypatch.setattr(adapter, "access_token", lambda account: "IGTOKEN")
         graph_client.response = _FakeResponse(200, {"message_id": "m1"})
         conversation = MagicMock()
         conversation.external_conversation_id = "IGSID1"
 
-        await adapter.send_text(MagicMock(), conversation, "hi")
+        await adapter.send_text(_instagram_account(login_mode), conversation, "hi")
 
         call = graph_client.calls[0]
-        assert _host(call["url"]) == _host(GRAPH_INSTAGRAM_BASE)
+        assert _host(call["url"]) == _host(base)
+        assert urlparse(call["url"]).path.endswith(path)
         # messaging_type is Messenger-only; Instagram's send body omits it.
         assert "messaging_type" not in call["json"]
 
@@ -348,7 +365,7 @@ class TestProfileEnrichment:
     async def test_instagram_uses_the_ig_name_fields(self, monkeypatch):
         adapter, graph = self._adapter(
             "instagram", monkeypatch, (True, {"name": "Ada", "username": "ada_l"}))
-        assert await adapter.fetch_profile(MagicMock(), "IGSID1") == {"name": "Ada"}
+        assert await adapter.fetch_profile(_instagram_account(), "IGSID1") == {"name": "Ada"}
         graph.assert_awaited_once_with(
             "IGSID1", "PAGE_TOKEN", params={"fields": "name,username"},
             base="https://graph.instagram.com")
@@ -357,7 +374,7 @@ class TestProfileEnrichment:
     async def test_instagram_falls_back_to_username(self, monkeypatch):
         adapter, _ = self._adapter(
             "instagram", monkeypatch, (True, {"username": "ada_l"}))
-        assert await adapter.fetch_profile(MagicMock(), "IGSID1") == {"name": "ada_l"}
+        assert await adapter.fetch_profile(_instagram_account(), "IGSID1") == {"name": "ada_l"}
 
 
 class TestDeliveryWindow:

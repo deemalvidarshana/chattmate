@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     # META_CONFIG_ID: it requests pages_messaging + pages_show_list and returns a
     # user token, not a WhatsApp signup.
     META_MESSENGER_CONFIG_ID: str = os.getenv("META_MESSENGER_CONFIG_ID", "")
+    # Optional: Meta's Unified Login configuration for Instagram messaging.
+    META_INSTAGRAM_CONFIG_ID: str = os.getenv("META_INSTAGRAM_CONFIG_ID", "")
     # Instagram API with Instagram Login: its own app id/secret, separate from
     # the Facebook ones above. This flow needs no Facebook Page — the business
     # signs in with Instagram and we get an Instagram user token.

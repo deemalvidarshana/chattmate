@@ -14,10 +14,13 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
+import json
 from typing import ClassVar, List
 
 from app.channels.messenger import MessengerAdapter
-from app.channels.meta_base import GRAPH_INSTAGRAM_BASE
+from app.channels.meta_base import GRAPH_BASE, GRAPH_INSTAGRAM_BASE
+from app.core.security import decrypt_api_key
+from app.models.channels import ChannelAccount
 from app.channels.registry import register_adapter
 from app.models.channels import ChannelType
 
@@ -38,6 +41,16 @@ class InstagramAdapter(MessengerAdapter):
     # Instagram's send body is just {recipient, message} — messaging_type is a
     # Messenger-only parameter and has no meaning here.
     send_extras: ClassVar[dict] = {}
+
+    @staticmethod
+    def _is_unified(account: ChannelAccount) -> bool:
+        return json.loads(decrypt_api_key(account.encrypted_credentials)).get("login_mode") == "unified"
+
+    def _graph_base_for(self, account: ChannelAccount) -> str:
+        return GRAPH_BASE if self._is_unified(account) else super()._graph_base_for(account)
+
+    def _messages_path_for(self, account: ChannelAccount) -> str:
+        return f"{account.external_account_id}/messages" if self._is_unified(account) else super()._messages_path_for(account)
 
     def _events(self, entry: dict) -> List[dict]:
         """Instagram delivers a DM either as messaging[] or, depending on the

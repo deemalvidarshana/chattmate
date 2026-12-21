@@ -217,7 +217,10 @@ export function useMetaSignup({ channel, existingAccount, onConnected }: MetaSig
 
   // Instagram: Instagram Login — one account, so it connects in a single step.
   const startInstagramLogin = () => runPopupConnect(async (redirectUri) => {
-    const code = await runInstagramLogin({ appId: appId.value, redirectUri })
+    const code = configId.value
+      ? await runBusinessLogin({ appId: appId.value, configId: configId.value,
+          graphVersion: graphVersion.value, redirectUri, unifiedInstagram: true })
+      : await runInstagramLogin({ appId: appId.value, redirectUri })
     const account = await channelsService.connectInstagramLogin(code, redirectUri)
     onConnected(account)
     toast.success(`Connected ${account.display_name || 'Instagram'}`)

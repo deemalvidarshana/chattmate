@@ -101,30 +101,36 @@ class MessengerAdapter(MetaBaseAdapter):
                 ))
         return messages
 
+    def _graph_base_for(self, account: ChannelAccount) -> str:
+        return self.graph_base
+
+    def _messages_path_for(self, account: ChannelAccount) -> str:
+        return "me/messages"
+
     async def send_text(self, account: ChannelAccount, conversation: ChannelConversation, text: str) -> SendResult:
         # `me/messages` resolves to the page/account owning the access token
         return await graph_post(
-            "me/messages",
+            self._messages_path_for(account),
             self.access_token(account),
             {
                 "recipient": {"id": conversation.external_conversation_id},
                 **self.send_extras,
                 "message": {"text": text},
             },
-            base=self.graph_base,
+            base=self._graph_base_for(account),
         )
 
     async def send_typing(self, account: ChannelAccount, conversation: ChannelConversation) -> None:
         """Dismissed automatically when the reply is delivered, or after ~20s."""
         try:
             result = await graph_post(
-                "me/messages",
+                self._messages_path_for(account),
                 self.access_token(account),
                 {
                     "recipient": {"id": conversation.external_conversation_id},
                     "sender_action": "typing_on",
                 },
-                base=self.graph_base,
+                base=self._graph_base_for(account),
             )
             if not result.ok:
                 logger.debug(f"{self.channel_type} typing_on failed (non-critical): {result.error}")
@@ -145,7 +151,7 @@ class MessengerAdapter(MetaBaseAdapter):
         """
         ok, data = await graph_get(external_user_id, self.access_token(account),
                                    params={"fields": self.profile_fields},
-                                   base=self.graph_base)
+                                   base=self._graph_base_for(account))
         if not ok:
             return {}
         name = self._display_name(data)

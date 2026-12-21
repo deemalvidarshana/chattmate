@@ -151,13 +151,14 @@ def _signup_config_id(channel: str) -> str:
     return {
         ChannelType.WHATSAPP.value: settings.META_CONFIG_ID,
         ChannelType.MESSENGER.value: settings.META_MESSENGER_CONFIG_ID,
+        ChannelType.INSTAGRAM.value: settings.META_INSTAGRAM_CONFIG_ID,
     }.get(channel, "")
 
 
 def _signup_app_id(channel: str) -> str:
     """The app the login popup authenticates against. Instagram Login uses the
     Instagram app; the Facebook flows use the Meta app."""
-    if channel == ChannelType.INSTAGRAM.value:
+    if channel == ChannelType.INSTAGRAM.value and not settings.META_INSTAGRAM_CONFIG_ID:
         return settings.INSTAGRAM_APP_ID
     return settings.META_APP_ID
 
@@ -171,6 +172,8 @@ def _signup_available(channel: str) -> bool:
     integration, signup is not restricted by plan.
     """
     if channel == ChannelType.INSTAGRAM.value:
+        if settings.META_INSTAGRAM_CONFIG_ID:
+            return bool(settings.META_APP_ID and settings.META_APP_SECRET)
         return bool(settings.INSTAGRAM_APP_ID and settings.INSTAGRAM_APP_SECRET)
     return bool(_signup_config_id(channel))
 
@@ -363,7 +366,7 @@ async def get_embedded_signup_config(
     enabled = _signup_available(channel) and _signup_allowed_for(current_user)
     return EmbeddedSignupConfigOut(
         enabled=enabled,
-        # Instagram Login has no configuration id, only an app id.
+        # Only legacy Instagram Login has no configuration id.
         config_id=(_signup_config_id(channel) or None) if enabled else None,
         app_id=_signup_app_id(channel) if enabled else None,
         graph_version=settings.META_GRAPH_VERSION,
@@ -684,6 +687,46 @@ async def connect_messenger_signup(
     return to_account_out(db, account)
 
 
+async def _connect_instagram_unified(request: InstagramLoginRequest, organization: Organization, db: Session):
+    """Connect exactly the one Instagram professional account selected in Meta."""
+    ok, data = await exchange_signup_code(request.code, redirect_uri=request.redirect_uri)
+    access_token = data.get("access_token") if ok else None
+    if not access_token:
+        raise HTTPException(status_code=400, detail="Could not complete Instagram login. Connect again.")
+    ok, business = await graph_get("me", access_token, params={"fields": "client_business_id"})
+    business_id = str(business.get("client_business_id") or "") if ok else ""
+    if not business_id.isascii() or not business_id.isdigit():
+        raise HTTPException(status_code=400, detail="Meta did not return the selected business portfolio.")
+    ok, accounts = await graph_list_all(
+        "me/assigned_instagram_accounts", access_token, {"fields": "id,username", "limit": 100},
+        max_pages=PAGE_LIST_MAX_PAGES,
+    )
+    if not ok:
+        raise HTTPException(status_code=400, detail="Could not list the Instagram accounts shared by Meta.")
+    if len(accounts) != 1:
+        raise HTTPException(status_code=400, detail="Reconnect and share exactly one Instagram professional account.")
+    profile = accounts[0]
+    account_id = str(profile.get("id") or "")
+    if not account_id.isascii() or not account_id.isdigit():
+        raise HTTPException(status_code=400, detail="Meta did not return a valid Instagram account ID.")
+    repo = ChannelAccountRepository(db)
+    existing = repo.get_by_external_id(ChannelType.INSTAGRAM.value, account_id)
+    if existing is not None and (
+        existing.organization_id != organization.id or
+        repo.get_credentials(existing).get("login_mode") != "unified"
+    ):
+        raise HTTPException(status_code=409, detail="This Instagram account already has a connection. It was not changed.")
+    if not await subscribe_app(account_id, access_token, "messages"):
+        raise HTTPException(status_code=502, detail="Meta could not subscribe this Instagram account to incoming messages.")
+    account = _upsert_account(
+        db, organization, ChannelType.INSTAGRAM.value, account_id,
+        {"access_token": access_token, "login_mode": "unified", "client_business_id": business_id,
+         "app_secret": settings.META_APP_SECRET},
+        request.display_name or ("@" + (profile.get("username") or account_id)),
+    )
+    return to_account_out(db, account)
+
+
 @router.post("/instagram/login/connect", response_model=ChannelAccountOut)
 async def connect_instagram_login(
     request: InstagramLoginRequest,
@@ -699,6 +742,8 @@ async def connect_instagram_login(
     graph.instagram.com rather than the Facebook graph.
     """
     check_signup_access(ChannelType.INSTAGRAM.value, current_user)
+    if settings.META_INSTAGRAM_CONFIG_ID:
+        return await _connect_instagram_unified(request, organization, db)
 
     ok, data = await exchange_instagram_code(request.code, request.redirect_uri)
     token_data = instagram_token_payload(data) if ok else {}

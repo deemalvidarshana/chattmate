@@ -1269,3 +1269,50 @@ class TestChannelAccountSecrets:
         assert r.status_code == 200
         email_account = next(a for a in r.json() if a["channel_type"] == "email")
         assert "s3cret" in email_account["webhook_url"]
+
+
+@pytest.mark.parametrize("ids", [[], [{"id": "123"}, {"id": "456"}]])
+def test_unified_instagram_requires_one_shared_account(client, monkeypatch, ids):
+    from app.api.channels import meta
+
+    monkeypatch.setattr(settings, "META_APP_ID", "123")
+    monkeypatch.setattr(settings, "META_INSTAGRAM_CONFIG_ID", "456")
+    monkeypatch.setattr(settings, "SIGNUP_ALLOWED_EMAILS", "")
+    monkeypatch.setattr(meta, "exchange_signup_code", AsyncMock(return_value=(True, {"access_token": "test-token"})))
+    monkeypatch.setattr(meta, "graph_get", AsyncMock(return_value=(True, {"client_business_id": "123"})))
+    monkeypatch.setattr(meta, "graph_list_all", AsyncMock(return_value=(True, ids)))
+    subscribe = AsyncMock(return_value=True)
+    monkeypatch.setattr(meta, "subscribe_app", subscribe)
+
+    response = client.post(f"{BASE}/instagram/login/connect", json={
+        "code": "test-code", "redirect_uri": "https://app.test/meta-oauth-callback.html",
+    })
+    assert response.status_code == 400
+    assert "exactly one" in response.json()["detail"]
+    subscribe.assert_not_awaited()
+
+
+def test_unified_instagram_stores_account_after_subscription(client, db, monkeypatch):
+    from app.api.channels import meta
+
+    monkeypatch.setattr(settings, "META_APP_ID", "123")
+    monkeypatch.setattr(settings, "META_INSTAGRAM_CONFIG_ID", "456")
+    monkeypatch.setattr(settings, "SIGNUP_ALLOWED_EMAILS", "")
+    monkeypatch.setattr(meta, "exchange_signup_code", AsyncMock(return_value=(True, {"access_token": "test-token"})))
+    monkeypatch.setattr(meta, "graph_get", AsyncMock(return_value=(True, {"client_business_id": "123"})))
+    monkeypatch.setattr(meta, "graph_list_all", AsyncMock(return_value=(True, [{"id": "456", "username": "testig"}])))
+    subscribe = AsyncMock(return_value=True)
+    monkeypatch.setattr(meta, "subscribe_app", subscribe)
+    config = client.get(f"{BASE}/embedded-signup-config", params={"channel": "instagram"}).json()
+    assert (config["enabled"], config["app_id"], config["config_id"]) == (True, "123", "456")
+    response = client.post(f"{BASE}/instagram/login/connect", json={
+        "code": "test-code", "redirect_uri": "https://app.test/meta-oauth-callback.html",
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["display_name"] == "@testig"
+    assert "test-token" not in response.text
+    subscribe.assert_awaited_once_with("456", "test-token", "messages")
+    repo = ChannelAccountRepository(db)
+    account = repo.get_by_external_id("instagram", "456")
+    assert repo.get_credentials(account)["login_mode"] == "unified"
+    assert repo.get_credentials(account)["client_business_id"] == "123"
