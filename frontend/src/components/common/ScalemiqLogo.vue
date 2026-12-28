@@ -11,8 +11,8 @@ const stem = computed(() => props.iconOnly ? '/scalemiq-mini-icon' : '/scalemiq-
 
 <template>
   <span class="scalemiq-logo" :class="'scalemiq-logo--' + tone">
-    <img v-if="tone !== 'dark'" class="scalemiq-logo__ink" :src="stem + '.svg'" alt="Scalemiq mini" />
-    <img v-if="tone !== 'light'" class="scalemiq-logo__white" :src="stem + '-white.svg'" alt="Scalemiq mini" />
+    <img v-if="tone !== 'dark'" class="scalemiq-logo__ink" :src="stem + '.svg?v=scalemiq'" alt="Scalemiq" />
+    <img v-if="tone !== 'light'" class="scalemiq-logo__white" :src="stem + '-white.svg?v=scalemiq'" alt="Scalemiq" />
   </span>
 </template>
 

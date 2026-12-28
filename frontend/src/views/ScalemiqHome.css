@@ -100,7 +100,7 @@
 .proof-row span{min-width:160px;gap:10px}
 .proof-row img{display:block;object-fit:contain;flex:0 0 28px;width:28px;height:28px;filter:grayscale(1) brightness(.62) contrast(4)}
 .sage-band{position:relative;overflow:hidden;isolation:isolate;background:#dcebc9}
-.strength-backdrop{position:absolute;inset:0;z-index:-1;background-image:linear-gradient(180deg,#dcebc9 0%,#dcebc9b5 36%,#dcebc91c 68%,#dcebc9d9 100%),url('/home/strength-chat-scene.svg');background-position:center,center 45%;background-size:cover,cover;background-repeat:no-repeat}
+.strength-backdrop{position:absolute;inset:0;z-index:-1;background-image:linear-gradient(180deg,#dcebc9 0%,#dcebc9b5 36%,#dcebc91c 68%,#dcebc9d9 100%),url('/home/strength-chat-scene.svg?v=scalemiq');background-position:center,center 45%;background-size:cover,cover;background-repeat:no-repeat}
 .strength{position:relative;padding-top:92px}
 .strength article{background:#f3f8edee}
 .strength>h2{margin:0 auto clamp(95px,15vw,220px);max-width:605px}

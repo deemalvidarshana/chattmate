@@ -616,7 +616,7 @@ const handleInitiationClick = () => {
             <!-- Powered by footer for welcome message -->
             <div class="powered-by-welcome" :style="messageNameStyles">
                 <ScalemiqFooterMark />
-                <span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq mini</strong>
+                <span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq</strong>
             </div>
         </div>
 
@@ -727,7 +727,7 @@ const handleInitiationClick = () => {
             <!-- Add powered by footer -->
             <div class="powered-by" :style="messageNameStyles">
                 <ScalemiqFooterMark />
-                <span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq mini</strong>
+                <span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq</strong>
             </div>
         </div>
 
@@ -1197,8 +1197,8 @@ const handleInitiationClick = () => {
     font-size: 0.75rem;
     border-top: 1px solid var(--o08);
 }
-/* "Powered by" is muted; "Scalemiq mini" is emphasized (comp). Both inherit the footer's
-   own colour (white on dark themes) so Scalemiq mini stays visible — dimming is on the
+/* "Powered by" is muted; "Scalemiq" is emphasized (comp). Both inherit the footer's
+   own colour (white on dark themes) so Scalemiq stays visible — dimming is on the
    prefix only, never a dark app token that would vanish on the dark panel. */
 .cm-powered-prefix { opacity: 0.6; }
 .cm-brand { font-weight: 700; }

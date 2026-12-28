@@ -87,8 +87,8 @@ export default defineConfig(({ command, mode }) => {
       // script stays the first script tag and embedded contexts never register.
       injectRegister: false,
       manifest: {
-        name: 'ChatterMate',
-        short_name: 'ChatterMate',
+        name: 'Scalemiq',
+        short_name: 'Scalemiq',
         description: 'Agent console for ChatterMate — handle customer chats anywhere.',
         start_url: '/',
         scope: '/',

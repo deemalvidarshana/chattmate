@@ -2298,7 +2298,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
                 This chat widget is not currently configured. Please contact the website administrator to enable chat support.
             </p>
             <div class="widget-unavailable-footer">
-                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq mini</strong></a>
+                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq</strong></a>
             </div>
         </div>
     </div>
@@ -2512,7 +2512,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
             <div class="powered-by-welcome" :style="messageNameStyles">
                 <a class="cm-powered-link cm-powered-link--brand" href="https://chat.growmiq.io/" target="_blank" rel="noopener">
                     <ScalemiqFooterMark />
-                    <span><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq mini</strong></span>
+                    <span><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq</strong></span>
                 </a>
             </div>
         </div>
@@ -2539,7 +2539,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
             </div>
             <!-- Powered by footer for landing page -->
             <div class="powered-by-landing" :style="messageNameStyles">
-                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq mini</strong></a>
+                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq</strong></a>
             </div>
         </div>
 
@@ -2696,7 +2696,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
             </div>
             <!-- Powered by footer for form -->
             <div class="powered-by-landing" :style="messageNameStyles">
-                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq mini</strong></a>
+                <a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener"><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq</strong></a>
             </div>
         </div>
 
@@ -3356,7 +3356,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
             <div class="powered-by" :style="messageNameStyles">
                 <a class="cm-powered-link cm-powered-link--brand" href="https://chat.growmiq.io/" target="_blank" rel="noopener">
                     <ScalemiqFooterMark />
-                    <span><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq mini</strong></span>
+                    <span><span class="cm-powered-prefix">Powered by </span><strong class="cm-brand">Scalemiq</strong></span>
                 </a>
             </div>
         </div>
@@ -4043,7 +4043,7 @@ const askAiHotkey = computed(() => parentDisplay.value?.hotkey !== false)
     gap: 6px;
 }
 
-/* Footer: "Powered by" muted, "Scalemiq mini" emphasized (comp). Dimming lives on the
+/* Footer: "Powered by" muted, "Scalemiq" emphasized (comp). Dimming lives on the
    prefix span (not the container) so the brand keeps the full text colour. */
 .cm-powered-prefix { opacity: 0.6; }
 .cm-brand { font-weight: 700; }

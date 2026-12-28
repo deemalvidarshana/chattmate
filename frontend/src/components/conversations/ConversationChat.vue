@@ -297,7 +297,7 @@ watch(() => currentChat.value?.session_id, () => refreshLinkedTicket())
                 class="ticket-menu-item"
                 @click="showTicketMenu = false; showTicketModal = true"
               >
-                Create Scalemiq mini ticket
+                Create Scalemiq ticket
               </button>
             </div>
           </div>

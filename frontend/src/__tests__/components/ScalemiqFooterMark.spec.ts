@@ -16,6 +16,14 @@ describe('Scalemiq widget footer branding', () => {
         mark.unmount()
     })
 
+    it.each(['scalemiq-mini.svg', 'scalemiq-mini-white.svg'])('draws only the Scalemiq wordmark in %s', (file) => {
+        const svg = readFileSync(resolve(process.cwd(), 'public', file), 'utf8')
+        expect(svg).toContain('<title>Scalemiq</title>')
+        expect(svg).not.toMatch(/Scalemiq mini/i)
+        // Two monogram paths and exactly eight letter paths: S-c-a-l-e-m-i-q.
+        expect(svg.match(/<path\b/g)).toHaveLength(10)
+    })
+
     it('chooses the approved dark and light fills for the configured surface', () => {
         expect(themeCssVars('SUNRISE')).toMatchObject({
             '--cm-footer-mark-ink': '#141815', '--cm-footer-mark-sage': '#537764',

@@ -10,7 +10,7 @@ const signup = computed(() => props.mode === 'signup')
   <aside class="auth-brand" aria-labelledby="auth-brand-title">
     <div class="brand-content">
       <div class="brand-symbol" aria-hidden="true"><ScalemiqLogo icon-only tone="light" /></div>
-      <p class="brand-label">Scalemiq mini</p>
+      <p class="brand-label">Scalemiq</p>
       <h2 id="auth-brand-title">{{ signup ? 'Build your AI support workspace.' : 'Better support starts with better answers.' }}</h2>
       <p class="brand-summary">{{ signup
         ? 'Connect your knowledge, try a few questions, and launch when you’re ready.'

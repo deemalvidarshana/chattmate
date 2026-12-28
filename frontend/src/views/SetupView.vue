@@ -230,7 +230,7 @@ const handleSubmit = async () => {
     <div v-if="!checkingOrganization" class="auth-page">
         <main class="auth-shell">
             <header class="auth-masthead">
-                <router-link to="/" class="auth-logo" aria-label="Scalemiq mini home">
+                <router-link to="/" class="auth-logo" aria-label="Scalemiq home">
                     <ScalemiqLogo tone="dark" />
                 </router-link>
             </header>

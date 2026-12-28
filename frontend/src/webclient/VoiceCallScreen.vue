@@ -84,7 +84,7 @@ const bars = [0.18, 0.27, 0.43, 0.71, 0.39, 0.64, 0.84, 1, 0.55, 0.76, 0.58, 0.4
                 </button>
             </div>
         </div>
-        <div class="voice-scene__footer">Powered by <strong>Scalemiq mini</strong></div>
+        <div class="voice-scene__footer">Powered by <strong>Scalemiq</strong></div>
     </section>
 </template>
 

@@ -6638,7 +6638,7 @@ function zp(t, e, s, n, i, o) {
         href: "https://chat.growmiq.io/",
         target: "_blank",
         rel: "noopener noreferrer"
-      }, "Powered by Scalemiq mini", -1))
+      }, "Powered by Scalemiq", -1))
     ])
   ]);
 }
@@ -11295,7 +11295,7 @@ function Sb(t, e, s, n, i, o) {
       title: "Close",
       onClick: n.minimizeWidget
     }, "×"),
-    e[20] || (e[20] = Er('<div class="widget-unavailable-card" data-v-a3601fa3><div class="widget-unavailable-icon-wrapper" data-v-a3601fa3><svg class="widget-unavailable-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" data-v-a3601fa3><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" data-v-a3601fa3></path><path d="M9 12l2 2 4-4" data-v-a3601fa3></path></svg></div><h2 class="widget-unavailable-title" data-v-a3601fa3>Chat Unavailable</h2><p class="widget-unavailable-message" data-v-a3601fa3> This chat widget is not currently configured. Please contact the website administrator to enable chat support. </p><div class="widget-unavailable-footer" data-v-a3601fa3><a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener" data-v-a3601fa3><span class="cm-powered-prefix" data-v-a3601fa3>Powered by </span><strong class="cm-brand" data-v-a3601fa3>Scalemiq mini</strong></a></div></div>', 1))
+    e[20] || (e[20] = Er('<div class="widget-unavailable-card" data-v-a3601fa3><div class="widget-unavailable-icon-wrapper" data-v-a3601fa3><svg class="widget-unavailable-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" data-v-a3601fa3><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" data-v-a3601fa3></path><path d="M9 12l2 2 4-4" data-v-a3601fa3></path></svg></div><h2 class="widget-unavailable-title" data-v-a3601fa3>Chat Unavailable</h2><p class="widget-unavailable-message" data-v-a3601fa3> This chat widget is not currently configured. Please contact the website administrator to enable chat support. </p><div class="widget-unavailable-footer" data-v-a3601fa3><a class="cm-powered-link" href="https://chat.growmiq.io/" target="_blank" rel="noopener" data-v-a3601fa3><span class="cm-powered-prefix" data-v-a3601fa3>Powered by </span><strong class="cm-brand" data-v-a3601fa3>Scalemiq</strong></a></div></div>', 1))
   ])) : n.showAuthError ? (S(), T("div", mm, [
     _("button", {
       type: "button",
@@ -11458,7 +11458,7 @@ function Sb(t, e, s, n, i, o) {
           rel: "noopener"
         }, [
           _("span", { class: "cm-powered-prefix" }, "Powered by "),
-          _("strong", { class: "cm-brand" }, "Scalemiq mini")
+          _("strong", { class: "cm-brand" }, "Scalemiq")
         ], -1)
       ]), 4)
     ], 6)) : J("", !0),
@@ -11490,7 +11490,7 @@ function Sb(t, e, s, n, i, o) {
           rel: "noopener"
         }, [
           _("span", { class: "cm-powered-prefix" }, "Powered by "),
-          _("strong", { class: "cm-brand" }, "Scalemiq mini")
+          _("strong", { class: "cm-brand" }, "Scalemiq")
         ], -1)
       ]), 4)
     ], 4)) : n.showFullScreenForm && n.fullScreenFormData ? (S(), T("div", {
@@ -11627,7 +11627,7 @@ function Sb(t, e, s, n, i, o) {
           rel: "noopener"
         }, [
           _("span", { class: "cm-powered-prefix" }, "Powered by "),
-          _("strong", { class: "cm-brand" }, "Scalemiq mini")
+          _("strong", { class: "cm-brand" }, "Scalemiq")
         ], -1)
       ]), 4)
     ], 4)) : !n.shouldShowWelcomeMessage && n.isExpanded && !n.useAskAiPanel ? (S(), T("div", {
@@ -12386,7 +12386,7 @@ function Sb(t, e, s, n, i, o) {
           rel: "noopener"
         }, [
           _("span", { class: "cm-powered-prefix" }, "Powered by "),
-          _("strong", { class: "cm-brand" }, "Scalemiq mini")
+          _("strong", { class: "cm-brand" }, "Scalemiq")
         ], -1)
       ]), 4)
     ], 6)) : J("", !0),
