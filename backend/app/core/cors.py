@@ -34,6 +34,14 @@ logger = get_logger(__name__)
 # Base CORS origins that are always allowed
 BASE_CORS_ORIGINS: list = settings.CORS_ORIGINS
 
+def deployment_cors_origins(base_origins, frontend_url: str, environment: str) -> Set[str]:
+    """Allow the exact branded host only for the existing Growmiq deployment."""
+    origins = set(base_origins)
+    if environment == "production" and frontend_url.rstrip("/") == "https://chat.growmiq.io":
+        origins.add("https://scalemiq.io")
+    return origins
+
+
 @lru_cache(maxsize=1)
 def get_cors_origins() -> Set[str]:
     """
@@ -44,7 +52,9 @@ def get_cors_origins() -> Set[str]:
     from app.database import SessionLocal
 
     # Start with base origins
-    all_origins = set(BASE_CORS_ORIGINS)
+    all_origins = deployment_cors_origins(
+        BASE_CORS_ORIGINS, settings.FRONTEND_URL, settings.ENVIRONMENT
+    )
 
     # Add organization domains
     try:
