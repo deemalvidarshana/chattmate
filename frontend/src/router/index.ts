@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 import { createRouter, createWebHistory } from 'vue-router'
+import { scalemiqAppNavigation } from '@/utils/scalemiqAppNavigation'
 import type { RouteLocationNormalized, NavigationGuardNext } from 'vue-router'
 import { userService } from '@/services/user'
 import { getSetupStatus } from '@/services/organization'
@@ -424,6 +425,16 @@ router.onError((error, to) => {
 // A completed navigation means the shell and its chunks agree again.
 router.afterEach(() => staleFlag.clear())
 
+// The Scalemiq apex is a public homepage; keep authenticated navigation on the app host.
+router.beforeEach(to => {
+  const href = scalemiqAppNavigation(window.location.hostname, to.path, to.fullPath)
+  if (href) {
+    window.location.replace(href)
+    return false
+  }
+  return true
+})
+
 // Add subscription guard only if enterprise module is available
 if (hasEnterpriseModule) {
   const loadGuard = async () => {
@@ -445,6 +456,7 @@ let setupConfirmed = false
 // Navigation guard
 router.beforeEach(async (to, from, next) => {
   if (to.name === 'scalemiq-home') {
+    if (window.location.hostname === 'scalemiq.io') return next()
     if (userService.isAuthenticated()) return next(resolveLandingRoute())
     const standalone = window.matchMedia?.('(display-mode: standalone)').matches ||
       (navigator as Navigator & { standalone?: boolean }).standalone

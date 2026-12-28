@@ -2,6 +2,8 @@
 import CookiePreferences from '@/components/common/CookiePreferences.vue'
 import ScalemiqLogo from '@/components/common/ScalemiqLogo.vue'
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+import { scalemiqAppNavigation } from '@/utils/scalemiqAppNavigation'
 import messengerLogo from '@/assets/messenger-logo.svg'
 import whatsappLogo from '@/assets/whatsapp-logo.svg'
 import slackLogo from '@/assets/slack-logo.svg'
@@ -14,6 +16,13 @@ import smsLogo from '@/assets/sms-logo.svg'
 import lineLogo from '@/assets/line-logo.svg'
 import hubspotLogo from '@/assets/hubspot-logo.svg'
 import pipedriveLogo from '@/assets/pipedrive-logo.svg'
+
+const appEntry = (path: '/login' | '/signup') => {
+  const href = scalemiqAppNavigation(window.location.hostname, path, path)
+  return href ? { component: 'a', props: { href } } : { component: RouterLink, props: { to: path } }
+}
+const signInEntry = appEntry('/login')
+const signUpEntry = appEntry('/signup')
 
 const cookiePreferences = ref<InstanceType<typeof CookiePreferences>>()
 const root = ref<HTMLElement>()
@@ -430,7 +439,7 @@ onUnmounted(() => {
         <div id="mini-menu" class="nav-links" :class="{ open: menu }">
           <a href="#mini-product" @click="menu = false">Product</a><a href="#mini-industries" @click="menu = false">Support examples</a><a href="#mini-setup" @click="menu = false">Resources</a><a href="#mini-faq" @click="menu = false">Help</a>
         </div>
-        <div class="nav-actions"><RouterLink class="nav-login" to="/login">Sign in</RouterLink><RouterLink class="pill nav-start" to="/signup">Get started</RouterLink></div>
+        <div class="nav-actions"><component :is="signInEntry.component" v-bind="signInEntry.props" class="nav-login">Sign in</component><component :is="signUpEntry.component" v-bind="signUpEntry.props" class="pill nav-start">Get started</component></div>
       </nav>
     </header>
     <main id="mini-content">
@@ -442,7 +451,7 @@ onUnmounted(() => {
           </span>
         </h1>
         <p class="intro">Answer from your own knowledge base, let customers reach you by chat or web voice, and hand off to your team when it matters.</p>
-        <RouterLink to="/signup" class="pill hero-cta">Get started <span aria-hidden="true">↗</span></RouterLink>
+        <component :is="signUpEntry.component" v-bind="signUpEntry.props" class="pill hero-cta">Get started <span aria-hidden="true">↗</span></component>
         </div>
         <div ref="reelFrame" class="showreel">
           <video ref="video" :muted="!sound" :loop="!sound" playsinline preload="none" :poster="assets + 'scalemiq-overview-poster-v3.webp?v=scalemiq'" :src="assets + 'scalemiq-overview-1080-v3.mp4?v=scalemiq'" aria-label="Scalemiq overview video" @loadedmetadata="syncReel" @durationchange="syncReel" @timeupdate="syncReel" @play="syncReel" @pause="syncReel" @ended="syncReel" @volumechange="syncReel" @ratechange="syncReel" @error="videoError = true">
@@ -644,7 +653,7 @@ onUnmounted(() => {
           </template>
         </h2>
         <p>Start with one set of questions. Test your answers, then launch when you’re ready.</p>
-        <RouterLink to="/signup" class="setup-cta">Create a workspace <span aria-hidden="true">&#8594;</span></RouterLink>
+        <component :is="signUpEntry.component" v-bind="signUpEntry.props" class="setup-cta">Create a workspace <span aria-hidden="true">&#8594;</span></component>
         <div class="setup-grid">
           <article class="dark" data-motion><h3>Start in your workspace</h3><p>Build an AI agent and add your help articles, FAQs, or policies. Test how it answers common customer questions before adding the chat widget to your site.</p><img :src="assets + 'setup-orbits-dark.svg'" width="794" height="729" alt="" loading="lazy" /></article>
           <article class="sage" data-motion><h3>Connect your tools</h3><p>Connect WhatsApp, Messenger, or Instagram to bring conversations into one shared inbox. Your team can see what the AI already said and take over when needed.</p><img :src="assets + 'setup-orbits-sage.svg'" width="794" height="729" alt="" loading="lazy" /></article>
@@ -659,7 +668,7 @@ onUnmounted(() => {
           </h2>
           <div class="closing-actions" data-motion data-feature-motion>
             <p>Connect your knowledge and give customers a better place to ask for help.</p>
-            <RouterLink class="pill" to="/signup">Get started <span aria-hidden="true">&#8594;</span></RouterLink>
+            <component :is="signUpEntry.component" v-bind="signUpEntry.props" class="pill">Get started <span aria-hidden="true">&#8594;</span></component>
           </div>
         </div>
           <div class="closing-phone-crop" aria-hidden="true">
@@ -673,7 +682,7 @@ onUnmounted(() => {
           </div>
       </section>
     </main>
-    <footer class="wrap footer"><RouterLink to="/" class="wordmark"><ScalemiqLogo tone="light" /></RouterLink><a href="#mini-product">Product</a><a href="#mini-setup">Resources</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><button class="footer-cookie" type="button" @click="cookiePreferences?.openBanner()">Cookie preferences</button><RouterLink to="/login">Sign in</RouterLink></footer>
+    <footer class="wrap footer"><RouterLink to="/" class="wordmark"><ScalemiqLogo tone="light" /></RouterLink><a href="#mini-product">Product</a><a href="#mini-setup">Resources</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><button class="footer-cookie" type="button" @click="cookiePreferences?.openBanner()">Cookie preferences</button><component :is="signInEntry.component" v-bind="signInEntry.props">Sign in</component></footer>
     <CookiePreferences ref="cookiePreferences" />
   </div>
 </template>
