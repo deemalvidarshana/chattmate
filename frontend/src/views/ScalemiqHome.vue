@@ -682,7 +682,7 @@ onUnmounted(() => {
           </div>
       </section>
     </main>
-    <footer class="wrap footer"><RouterLink to="/" class="wordmark"><ScalemiqLogo tone="light" /></RouterLink><a href="#mini-product">Product</a><a href="#mini-setup">Resources</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><button class="footer-cookie" type="button" @click="cookiePreferences?.openBanner()">Cookie preferences</button><component :is="signInEntry.component" v-bind="signInEntry.props">Sign in</component></footer>
+    <footer class="wrap footer"><RouterLink to="/" class="wordmark"><ScalemiqLogo tone="light" /></RouterLink><a href="#mini-product">Product</a><a href="#mini-setup">Resources</a><a href="https://chat.growmiq.io/privacy.html">Privacy Policy</a><a href="https://chat.growmiq.io/terms.html">Terms of Service</a><button class="footer-cookie" type="button" @click="cookiePreferences?.openBanner()">Cookie preferences</button><component :is="signInEntry.component" v-bind="signInEntry.props">Sign in</component></footer>
     <CookiePreferences ref="cookiePreferences" />
   </div>
 </template>
