@@ -83,7 +83,7 @@ defineExpose({ openBanner })
       <div class="cookie-links">
         <button v-if="expanded" type="button" class="cookie-link" @click="closePreferences">Back</button>
         <button v-else type="button" ref="detailsButton" class="cookie-link" @click="openPreferences">Consent details</button>
-        <a href="/privacy.html#local-storage">Read about cookies</a>
+        <a href="https://chat.growmiq.io/privacy.html#local-storage">Read about cookies</a>
       </div>
     </aside>
   </Teleport>
